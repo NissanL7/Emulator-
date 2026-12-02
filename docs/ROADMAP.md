@@ -1,0 +1,43 @@
+# ROADMAP — Nexus Game Hub
+
+## Phase 1 — Foundation ✅ (this release)
+- [x] Android project (Kotlin 2.0, Jetpack Compose, Material 3, single-activity navigation)
+- [x] Dark gaming UI: Home dashboard, Library, Emulator catalog, Imports, Controllers,
+      Performance, PC Compat, Remote, Platforms, Settings
+- [x] Navigation drawer + bottom bar, per-screen top bars
+- [x] Game library: Room database, cover art, favorites, playtime, search/filter/sort
+- [x] Local game-file management: SAF folder import, scanner, duplicate/CRC checks, storage overview
+
+## Phase 2 — Emulator engine ✅ (this release)
+- [x] First working core: CHIP-8 (original pure-Kotlin interpreter, JVM unit-tested in CI)
+- [x] Real emulation screen: 60 Hz frame loop, framebuffer rendering, sound (AudioTrack),
+      pause/reset, speed control, fast-forward, frame step, rewind ring buffer
+- [x] Controller + keyboard + touchscreen input; per-game touch layouts
+- [x] Graphics & audio configuration (global + per-game overrides)
+- [x] Save/load states (9 slots) with screenshots; DB backup/restore
+
+## Phase 3 — Multi-system support 🔜 next
+- [ ] libretro bridge build (`-PnexusNative=true`) hardened in CI
+- [ ] In-app core manager for user-supplied `.so` addons (license prompt per core)
+- [ ] First verified device tests for gambatte (GB) end-to-end
+- [ ] Compatibility reporting per system on actual hardware
+
+## Phase 4 — PC compatibility
+- [ ] Proot/Box64 evaluation harness (separate addon, never bundled)
+- [ ] Verified game reports on real arm64 hardware
+- [ ] DXVK/VKD3D requirement matrix per device profile
+
+## Phase 5 — Gaming services
+- [ ] Deep-link launch into official clients (Steam/Xbox/GeForce NOW) with per-game deep links
+- [ ] Metadata enrichment via user-supplied artwork import workflows
+- [ ] Cloud backup connectors that store credentials in `EncryptedSharedPreferences` only
+
+## Phase 6 — Advanced features
+- [ ] Shader/post-processing pipeline for cores that support it
+- [ ] Gameplay recording (MediaProjection + muxer)
+- [ ] Achievement bridging for cores exposing RetroAchievements (user-keyed, opt-in)
+
+## Phase 7 — Optimization & release
+- [ ] Physical-device test matrix (documented in COMPATIBILITY.md as the open manual step)
+- [ ] R8-minified release APK + signed release workflow
+- [ ] Battery/thermal regression checks on low-tier devices
