@@ -99,12 +99,12 @@ class Chip8CoreTest {
 
     @Test
     fun `arithmetic add sub and skip`() {
-        // V0=5; V1=3; V0+=V1 -> 8; V0-=V1 -> 5; V0=V0-V1 -> 2; V2=1; skip-if V0==2 -> skips V2=2
+        // V0=5; V1=3; V0+=V1(8xy4) -> 8; V0-=V1(8xy5) -> 5; V0-=V1 -> 2; V2=1; skip-if V0==2 -> skips V2=2
         val program = intArrayOf(
             0x60, 0x05,
             0x61, 0x03,
             0x80, 0x14,
-            0x80, 0x45,
+            0x80, 0x15,
             0x80, 0x15,
             0x62, 0x01,
             0x30, 0x02,
@@ -230,7 +230,7 @@ class Chip8CoreTest {
         assertEquals(reference.registersV[1], core.registersV[1])
         assertEquals(reference.registersV[2], core.registersV[2])
         assertFalse(core.isHalted())
-        core.stepCycles(2)
+        core.stepCycles(3) // 62 30, 63 40, 00FD
         assertEquals(0x40, core.registersV[3])
         assertTrue(core.isHalted())
     }

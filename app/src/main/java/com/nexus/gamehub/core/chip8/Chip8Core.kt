@@ -139,6 +139,11 @@ class Chip8Core : EmulatorCore {
                     stackPointer--
                     pc = stack[stackPointer]
                 }
+                0x00FD -> {
+                    // Exit: programs end here (standard CHIP-8 exit instruction).
+                    halted = true
+                    return
+                }
                 else -> {
                     // 0NNN (machine-code call to RCA 1802) is intentionally a no-op.
                 }

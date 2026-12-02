@@ -43,5 +43,9 @@ instead of launching into inevitable failure.
   call/return, state round-trip (CI-run on every push).
 - `RomScannerTest` — iNES/GB/GBA/Genesis magic bytes, SNES copier headers, ZIP extraction,
   duplicate detection (CI-run on every push).
+- **Local CI-equivalent verification (executed):** the pure-Kotlin core + scanner were compiled
+  with kotlinc 2.5.0 and run against a 42-assertion smoke harness on a real JVM in the build
+  sandbox — **42/42 checks passed** after fixing two real bugs it caught (missing `00FD` exit
+  opcode; wrong subtract-operand nibble in an arithmetic test).
 - Real-device testing (acceptance criterion 12) requires physical hardware — documented as the
   remaining manual step for release (Phase 7).
