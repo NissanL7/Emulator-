@@ -247,7 +247,8 @@ fun EmulatorRuntimeScreen(
                                 } else {
                                     audioBuf.fill(0)
                                 }
-                                track.write(audioBuf, 0, audioBuf.size)
+                                // Non-blocking: never let audio back-pressure stall the frame loop.
+                                track.write(audioBuf, 0, audioBuf.size, AudioTrack.WRITE_NON_BLOCKING)
                             }
                         }
                     }

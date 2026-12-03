@@ -21,8 +21,27 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Compile Kotlin (fast check)
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:compileDebugKotlin --stacktrace 2>&1 | tee gradle-output.log
+
       - name: Build debug APK and run unit tests
-        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest --stacktrace 2>&1 | tee gradle-output2.log
+
+      - name: Report failures as annotations
+        if: failure()
+        run: |
+          cat gradle-output.log gradle-output2.log 2>/dev/null > combined.log || true
+          grep -aE "^e: |^error:|FAILURE: Build failed|Caused by:|> Task .* FAILED|Execution failed for task" combined.log | tail -60 > fails.txt || true
+          echo "===== failure lines ====="
+          cat fails.txt || true
+          tac fails.txt | head -12 | tac | while IFS= read -r line; do
+            safe=$(echo "$line" | cut -c1-300 | tr '"' "'")
+            echo "::error::$safe"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
