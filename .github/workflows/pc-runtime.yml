@@ -128,6 +128,7 @@ jobs:
       - name: Assemble starter pack ZIP
         if: steps.dl.outputs.bin_count != '0'
         run: |
+          rm -f pack/bin/proot.tar.gz
           cat > pack/launch.json <<'JSON'
           {}
           JSON
@@ -135,16 +136,21 @@ jobs:
           # Nexus starter runtime pack (EXPERIMENTAL)
 
           Contents: Android (bionic) arm64 builds assembled by this repository's CI.
-          - bin/box64 — Box64 (MIT, github.com/ptitSeb/box64), compiled with ANDROID=ON + ARM_DYNAREC
-          - bin/proot — proot (GPL-2.0, github.com/proot-me/proot), prebuilt by
-            github.com/green-green-avk/build-proot-android (build scripts MIT), statically
-            linked with libtalloc
+          - bin/box64 — Box64 (MIT, github.com/ptitSeb/box64), compiled with ANDROID=ON
+            + ARM_DYNAREC against android-29 with a bundled standalone obstack
+          - bin/proot — proot (GPL-2.0, github.com/proot-me/proot) prebuilt by
+            github.com/green-green-avk/build-proot-android (build scripts MIT),
+            statically linked with libtalloc (GPL-3.0); loader/proot-userland are
+            companion files proot resolves next to itself
 
           STILL MISSING for full Windows execution: a Wine build usable on Android and a
           glibc rootfs. The open-source Mobox project (github.com/olegos2/mobox) documents
           and downloads the Wine/rootfs components it uses (GitLab package repos). Import
           this pack via PC Compatibility -> Import pack (ZIP): Nexus lists exactly which
           components were found and which are still missing.
+
+          Source code for every redistributed binary is available at the links above
+          (GPL/LGPL compliance).
           MD
           (cd pack && zip -r ../NexusPCRuntimePack.zip .)
           ls -la NexusPCRuntimePack.zip
