@@ -156,6 +156,11 @@ jobs:
           (GPL/LGPL compliance).
           MD
           (cd pack && zip -r ../NexusPCRuntimePack.zip .)
+          # Gate: the app's java.util.zip extractor flattens zip-stored SYMLINK entries into
+          # text files (link target as content). Any symlink entry in the pack breaks guest
+          # exec on device — the zip must contain regular files only.
+          SYMLINKS=$(python3 -c "import zipfile; z=zipfile.ZipFile('NexusPCRuntimePack.zip'); n=sum(1 for i in z.infolist() if (i.external_attr>>16)&0o170000==0o120000); print(n)")
+          if [ "$SYMLINKS" != "0" ]; then echo "::error::starter pack contains $SYMLINKS symlink entries — device import would flatten them into text files"; exit 0; fi
           ls -la NexusPCRuntimePack.zip
 
       - name: Attach starter pack to release
@@ -363,6 +368,20 @@ jobs:
           if [ ! -f pack/bin/box64 ]; then
             echo "::error::bin/box64 missing from assembled pack (artifact race?) — not uploading a broken pack"; exit 0
           fi
+          # The guest loader must be a REAL ELF file in the pack: java.util.zip on device
+          # flattens zip-stored symlink entries into text files, and a non-ELF loader fails
+          # every guest exec with ENOENT. cp -aL dereferences at assembly; these diagnostics
+          # prove the shipped state and record box64's interpreter for the exec chain.
+          LOADER=pack/rootfs/lib/ld-linux-aarch64.so.1
+          if [ -f "$LOADER" ] && head -c4 "$LOADER" | od -An -tx1 | grep -q "7f 45 4c 46"; then
+            echo "::notice::guest loader OK (real ELF): $(ls -la "$LOADER" | awk '{print $5}') B"
+          else
+            echo "::error::guest loader pack/rootfs/lib/ld-linux-aarch64.so.1 is not a real ELF — pack would fail with ENOENT on device"
+            exit 0
+          fi
+          echo "::notice::box64 PT_INTERP: $(readelf -l pack/bin/box64 2>/dev/null | grep -oP '(?<=Requesting program interpreter: ).*' || echo none)"
+          echo "::notice::box64 NEEDED/RUNPATH: $(readelf -d pack/bin/box64 2>/dev/null | grep -E 'NEEDED|RUNPATH|RPATH' | tr -d ' ' | paste -sd' ' -)"
+          echo "::notice::guest loader PT_INTERP (informational): $(readelf -l "$LOADER" 2>/dev/null | grep -oP '(?<=Requesting program interpreter: ).*' || echo none)"
           echo "{}" > pack/launch.json
           cat > pack/README-PACK-FULL.md <<'MD'
           # Nexus FULL runtime pack (EXPERIMENTAL)
@@ -375,6 +394,21 @@ jobs:
           console programs run headless. Source links: repository README and docs/PC-RUNTIME.md.
           MD
           (cd pack && zip -r ../NexusFullRuntimePack.zip .)
+          # Same gate as the starter pack: zero symlink entries allowed.
+          SYMLINKS=$(python3 -c "import zipfile; z=zipfile.ZipFile('NexusFullRuntimePack.zip'); n=sum(1 for i in z.infolist() if (i.external_attr>>16)&0o170000==0o120000); print(n)")
+          if [ "$SYMLINKS" != "0" ]; then echo "::error::full pack contains $SYMLINKS symlink entries — device import would flatten them into text files"; exit 0; fi
+          # Ground truth from the ZIP itself: the guest loader and box64 must extract as
+          # real ELFs on device (this is what java.util.zip will write to app storage).
+          if unzip -p NexusFullRuntimePack.zip 'rootfs/lib/ld-linux-aarch64.so.1' | head -c4 | od -An -tx1 | grep -q "7f 45 4c 46"; then
+            echo "::notice::guest loader inside zip: real ELF ($(unzip -l NexusFullRuntimePack.zip 'rootfs/lib/ld-linux-aarch64.so.1' | tail -1 | awk '{print $1}') B)"
+          else
+            echo "::error::guest loader is not a real ELF inside the zip — device exec would fail with ENOENT"; exit 0
+          fi
+          if unzip -p NexusFullRuntimePack.zip 'bin/box64' | head -c4 | od -An -tx1 | grep -q "7f 45 4c 46"; then
+            echo "::notice::box64 inside zip: real ELF"
+          else
+            echo "::error::box64 is not a real ELF inside the zip"; exit 0
+          fi
           du -h NexusFullRuntimePack.zip
 
       - name: Attach full pack to release

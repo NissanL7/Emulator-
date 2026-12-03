@@ -63,9 +63,18 @@ class PcRuntimePackTest {
             assertEquals("none", forced.strategy)
             assertFalse(forced.isLaunchable)
 
-            // With the loader present, auto-detection resolves the proot strategy on its own.
+            // With the loader present as a REAL ELF file, auto-detection resolves the proot
+            // strategy on its own. A text stub (flattened symlink) must NOT count.
             File(tmp, "rootfs/lib").mkdirs()
-            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ELF-loader")
+            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ld-2.39.so")
+            val stub = PcRuntimePack.validate(tmp.absolutePath)
+            assertEquals("none", stub.strategy)
+            // Self-heal: the stub's content names the real versioned loader shipped next to
+            // it, so validate() repairs the file and the strategy resolves.
+            File(tmp, "rootfs/lib/ld-2.39.so").writeBytes(elfHeader(183) + ByteArray(300000))
+            val healed = PcRuntimePack.validate(tmp.absolutePath)
+            assertEquals("proot", healed.strategy)
+            assertTrue(healed.isLaunchable)
             val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             assertTrue(c.isLaunchable)
@@ -208,7 +217,8 @@ class PcRuntimePackTest {
             File(tmp, "rootfs/usr/bin").mkdirs()
             File(tmp, "rootfs/usr/bin/wine").writeBytes(elfHeader(62))
             File(tmp, "rootfs/lib").mkdirs()
-            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ELF-loader")
+            // The guest loader must be a REAL ELF file — a text stub is rejected and healed
+            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeBytes(elfHeader(183) + ByteArray(300000))
             File(tmp, "usr/bin").mkdirs()
             File(tmp, "usr/bin/proot").writeText("ELF-proot")
 
@@ -216,8 +226,17 @@ class PcRuntimePackTest {
             val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             val plan = PcRuntimePack.buildLaunchPlan(c, exe.absolutePath, "/prefix")
-            // Mobox-native chain: box64 via the Termux glibc mirror path, no explicit loader
-            assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/bin/box64"))
+            // Explicit loader chain: the loader is the execed program, then --library-path,
+            // then box64 via the Termux glibc mirror path, wine via the mirror path.
+            val loaderIdx = plan.command.indexOf("/lib/ld-linux-aarch64.so.1")
+            assertTrue(loaderIdx > 0)
+            assertEquals("--library-path", plan.command[loaderIdx + 1])
+            assertTrue(plan.command[loaderIdx + 2].contains("/lib"))
+            val afterLib = plan.command[loaderIdx + 3]
+            assertTrue(
+                afterLib == "/data/data/com.termux/files/usr/glibc/bin/box64" || afterLib == "/nexusbox64",
+                "box64 must follow the library path, got: $afterLib",
+            )
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
             assertFalse(plan.command.contains("/lib/ld-linux-aarch64.so.1"))

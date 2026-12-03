@@ -126,7 +126,7 @@ object PcRuntimePack {
             "$root/usr/bin/wine", "$root/wine/bin/wine", "$root/bin/wine", "$root/usr/bin/wine64",
         )
 
-        val rootfs = findRootfs(root)
+        val rootfs = findRootfs(root)?.also { healFlattenedSymlinks(it) }
         val box64 = binCandidates.firstOrNull { isUsableFile(it) }
             // Mobox-style packs keep box64 inside the rootfs (it runs under proot there)
             ?: rootfs?.let { rs ->
@@ -148,12 +148,33 @@ object PcRuntimePack {
                     ?.firstOrNull { isUsableFile(File(it, "bin/wine").path) }
                     ?.let { File(it, "bin/wine").path }
             }
+        // The guest loader MUST be a real ELF file: zip-stored symlink entries flatten into
+        // small text files on import (the link target as content), and a non-ELF loader makes
+        // proot's exec fail with `execve(...): No such file or directory` even though a file
+        // "exists" — proot's add_interp() resolves the interpreter through translated paths
+        // and returns ENOENT/ENOEXEC from the loader when it cannot be mapped.
         val guestLoader = rootfs?.let { rs ->
-            listOf(
+            val canonical = listOf(
                 "$rs/lib/ld-linux-aarch64.so.1",
                 "$rs/lib64/ld-linux-x86-64.so.2",
                 "$rs/lib/ld-linux-x86-64.so.2",
-            ).firstOrNull { isUsableFile(it) }
+            ).firstOrNull { isElfFile(it) && isUsableFile(it) }
+            canonical ?: run {
+                // Real loader present under its versioned name (ld-<ver>.so) while the
+                // canonical name is missing or flattened beyond repair: copy the real
+                // aarch64 loader to the canonical path.
+                val real = File(rs, "lib").listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("ld-") && it.name.endsWith(".so") }
+                    ?.firstOrNull { elfArch(readHeader(it)) == ElfArch.AARCH64 && it.length() > 65536 }
+                if (real != null) {
+                    val target = File(rs, "lib/ld-linux-aarch64.so.1")
+                    runCatching {
+                        real.copyTo(target, overwrite = true)
+                        target.setExecutable(true, false)
+                    }
+                    if (isElfFile(target.path) && isUsableFile(target.path)) target.path else null
+                } else null
+            }
         }
 
         val strategy = when {
@@ -182,6 +203,47 @@ object PcRuntimePack {
         val f = File(path)
         f.isFile && f.length() > 0 && f.canRead()
     }.getOrDefault(false)
+
+    /** True when the file starts with the ELF magic (a real binary, not a flattened stub). */
+    private fun isElfFile(path: String): Boolean {
+        val head = readHeader(File(path))
+        return head.size >= 4 && head[0] == 0x7F.toByte() && head[1] == 'E'.code.toByte() &&
+            head[2] == 'L'.code.toByte() && head[3] == 'F'.code.toByte()
+    }
+
+    /**
+     * Repairs packs whose zip stored symlinks as entries: java.util.zip writes the link
+     * TARGET PATH as the file content, so e.g. rootfs/lib/ld-linux-aarch64.so.1 becomes a
+     * tiny text file and every guest exec fails. A file is treated as a flattened link
+     * when it is tiny, its whole content is a bare relative file name that exists as a
+     * larger real sibling, and it is not an ELF. The repair copies the real sibling over
+     * the stub — idempotent, bounded to rootfs lib trees, safe to run on every launch.
+     */
+    private fun healFlattenedSymlinks(rootfs: String) {
+        runCatching {
+            listOf(File(rootfs, "lib"), File(rootfs, "usr/lib")).forEach { dir ->
+                if (dir.isDirectory) {
+                    dir.walkTopDown().filter { it.isFile }.forEach { healFlattenedLink(it) }
+                }
+            }
+        }
+    }
+
+    private fun healFlattenedLink(f: File) {
+        runCatching {
+            if (f.length() <= 0L || f.length() > 512L) return
+            if (isElfFile(f.path)) return
+            val content = f.readText(Charsets.US_ASCII)
+            // A zip-stored symlink flattens to exactly the bare relative target name.
+            if (content.isEmpty() || content.length > 128 || content == f.name) return
+            if (content.any { it.code < 32 || it.code > 126 || it == '/' }) return
+            val target = File(f.parentFile, content)
+            if (!target.isFile || target.length() <= f.length()) return
+            val executable = target.canExecute() || isElfFile(target.path)
+            target.copyTo(f, overwrite = true)
+            if (executable) f.setExecutable(true, false)
+        }
+    }
 
     /** A rootfs is a directory holding usr/lib (glibc layout). Deepest match wins. */
     private fun findRootfs(root: String): String? {
@@ -340,18 +402,32 @@ object PcRuntimePack {
                     cmd.add("${components.rootfsPath}:$termuxGlibc")
                 }
                 cmd.add("--kill-on-exit")
-                // NO explicit loader argv: box64 (Termux-glibc build) carries PT_INTERP pointing
-                // at the Termux glibc path, which the mirror bind makes exist inside the guest —
-                // exactly how Mobox runs it. The rootfs loader file still matters (PT_INTERP
-                // resolves there), but starting through it is not needed and breaks ENOENT-free
-                // exec when the rootfs /lib layout differs.
+                // Explicit loader chain: start THROUGH the guest loader (a real ELF file in
+                // the rootfs) and let it load box64 with an explicit --library-path. proot
+                // translates the execve path itself; relying on box64's own PT_INTERP is
+                // fragile — it points at the Termux glibc path, which only exists through
+                // the mirror bind, and any miss there fails the whole exec with ENOENT
+                // (proot's add_interp → translate_and_check_exec → access(host_path)).
+                // Starting through the loader works for any glibc layout and degrades to a
+                // precise error naming the loader file when the pack is broken.
+                val loaderGuest = guestPath(components.guestLoaderPath)
+                if (loaderGuest != null) {
+                    cmd.add(loaderGuest)
+                    cmd.add("--library-path")
+                    cmd.add(
+                        listOf("/lib", "/lib64", "/usr/lib", "/usr/lib64")
+                            .filter { components.rootfsPath?.let { rs -> File(rs, it.removePrefix("/")) }?.isDirectory == true }
+                            .plus("$termuxGlibc/lib")
+                            .joinToString(":"),
+                    )
+                }
                 val box64Guest = guestPath(components.box64Path)?.let { "$termuxGlibc$it" }
                 if (box64Guest != null) {
                     // box64 inside the rootfs (Mobox layout) — served through the mirror bind.
                     cmd.add(box64Guest)
                 } else if (components.box64Path != null) {
-                    // box64 outside the rootfs: bind it into the guest; its PT_INTERP still
-                    // resolves through the mirror bind.
+                    // box64 outside the rootfs: bind it into the guest; the loader above
+                    // loads it from there.
                     cmd.add("-b")
                     cmd.add("${components.box64Path}:/nexusbox64")
                     cmd.add("/nexusbox64")
