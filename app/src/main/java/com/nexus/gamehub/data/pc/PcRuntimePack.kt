@@ -407,37 +407,18 @@ object PcRuntimePack {
                 if (components.rootfsPath != null) {
                     cmd.add("-b")
                     cmd.add("${components.rootfsPath}:$termuxGlibc")
-                    // IDENTITY BIND of the rootfs itself: any path under <rootfs>/... then
-                    // translates to ITSELF (binding matched before the default "/" mapping),
-                    // so the loader below can be execed through its REAL host path — valid
-                    // both when proot translates the first execve and (if the tracer ever
-                    // misses that stop) when the kernel resolves it raw on the real fs.
-                    val rsCanonical = File(components.rootfsPath).canonicalPath.trimEnd('/')
-                    cmd.add("-b")
-                    cmd.add("$rsCanonical:$rsCanonical")
                 }
-                // IDENTITY BIND of the pack's own bin dir: box64 (kept beside proot) is
-                // execed/loaded through its REAL host path, which the bind makes valid
-                // inside the guest too. proot's option parser STOPS at the first
-                // non-option (cli/proot.c "if (arg[0] != '-') break"), so every bind
-                // MUST come before the command.
-                val packBin = components.prootPath?.let { File(it).parentFile }
-                if (packBin != null && packBin.isDirectory) {
-                    cmd.add("-b")
-                    cmd.add("${packBin.canonicalPath}:${packBin.canonicalPath}")
-                }
-
-                // box64 resolution order: inside rootfs (mirror path — exact Mobox parity,
-                // CI now installs it there too) → inside pack bin (identity path) → bound
-                // in separately.
+                // NO identity binds: device-verbose-proven (PROOT_VERBOSE=2) — `-b rootfs:rootfs`
+                // collides with `-R rootfs`'s own rootfs<->"/" mapping and REPLACES it, leaving
+                // the guest "/" unmapped so every exec ENOENTs. proot converts command paths
+                // host<->guest itself; ALL command paths below are GUEST-absolute.
+                // box64 resolution FIRST: any -b it needs must be emitted BEFORE the command
+                // (proot's parser stops at the first non-option). Inside the rootfs via the
+                // mirror bind = exact Mobox parity (CI installs it at rootfs/bin/box64).
                 var box64Exec: String? = null
                 val box64InRootfs = guestPath(components.box64Path)?.let { "$termuxGlibc$it" }
                 if (box64InRootfs != null) {
                     box64Exec = box64InRootfs
-                } else if (components.box64Path != null && packBin != null &&
-                    runCatching { File(components.box64Path).canonicalPath.startsWith(packBin.canonicalPath) }.getOrDefault(false)
-                ) {
-                    box64Exec = File(packBin, "box64").canonicalPath
                 } else if (components.box64Path != null) {
                     cmd.add("-b")
                     cmd.add("${components.box64Path}:/nexusbox64")
@@ -446,15 +427,13 @@ object PcRuntimePack {
                     warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
                 }
                 cmd.add("--kill-on-exit")
-                // Exec the guest loader FIRST, through its real host path under the rootfs
-                // (a verified real ELF — validate() enforces the magic bytes). The loader
-                // has NO PT_INTERP of its own (CI-verified), so the kernel can start it
-                // directly in any mode; it then loads box64 IN-PROCESS with an explicit
-                // --library-path, sidestepping box64's own PT_INTERP which points at a
-                // Termux-only path.
-                val loaderExec = components.guestLoaderPath
-                if (loaderExec != null) {
-                    cmd.add(loaderExec)
+                // Exec the guest loader as a GUEST path: the root mapping resolves it to the
+                // verified real ELF in <rootfs>/lib. The loader then loads box64 IN-PROCESS
+                // with an explicit --library-path, sidestepping box64's own PT_INTERP which
+                // points at a Termux-only path.
+                val loaderGuest = guestPath(components.guestLoaderPath)
+                if (loaderGuest != null) {
+                    cmd.add(loaderGuest)
                     cmd.add("--library-path")
                     cmd.add(
                         listOf("/lib", "/lib64", "/usr/lib", "/usr/lib64")
@@ -487,7 +466,7 @@ object PcRuntimePack {
                 warnings += "pack-check: loader=${probe(components.guestLoaderPath)}"
                 warnings += "pack-check: box64=${probe(components.box64Path)}"
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
-                warnings += "pack-check: PROOT_NO_SECCOMP=1 (classic ptrace tracing), binds precede command"
+                warnings += "pack-check: PROOT_NO_SECCOMP=1 (classic ptrace tracing), binds precede command, guest-absolute argv"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
                 LaunchPlan(cmd, env, "proot", warnings)
             }
