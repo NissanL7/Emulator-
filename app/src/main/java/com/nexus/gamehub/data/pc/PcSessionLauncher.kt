@@ -62,6 +62,8 @@ class PcSessionLauncher(private val context: Context) {
             if (f.isFile) runCatching { f.setExecutable(true, false) }
         }
         try {
+            // Honest pre-exec diagnostics: what THIS device's pack actually contains.
+            plan.warnings.forEach { onOutput(it) }
             val process = ProcessBuilder(plan.command).apply {
                 redirectErrorStream(true)
                 val env = environment()

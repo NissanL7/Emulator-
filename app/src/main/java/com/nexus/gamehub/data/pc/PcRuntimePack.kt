@@ -355,6 +355,13 @@ object PcRuntimePack {
                 // it cannot create its glue rootfs and every execve fails ("can't create
                 // temporary directory: Permission denied"). The wineprefix dir doubles as it.
                 env["PROOT_TMP_DIR"] = winePrefixDir
+                // Seccomp-based syscall filtering can miss the FIRST execve's entry-stop on
+                // some modern Android kernels: that first exec then runs RAW against the real
+                // Android filesystem and every guest-only path fails with ENOENT (observed on
+                // an API 36 device: `execve("/lib/ld-linux-aarch64.so.1"): No such file or
+                // directory` while the file is proven present in the rootfs). proot's own
+                // escape hatch restores classic, reliable PTRACE_SYSCALL tracing.
+                env["PROOT_NO_SECCOMP"] = "1"
                 // The prefix is bound INTO the guest; wine sees guest paths only.
                 val prefixGuest = "/nexusprefix"
                 env["WINEPREFIX"] = prefixGuest
@@ -401,18 +408,54 @@ object PcRuntimePack {
                     cmd.add("-b")
                     cmd.add("${components.rootfsPath}:$termuxGlibc")
                 }
+                // IDENTITY BIND of the pack's own bin dir: the loader and box64 are execed
+                // through their REAL host paths, which the bind makes valid inside the guest
+                // too. Whether proot translates the first exec (traced mode) or the exec runs
+                // raw (seccomp handshake miss), the path resolves to the same verified file.
+                // proot's option parser STOPS at the first non-option (cli/proot.c
+                // "if (arg[0] != '-') break"), so every bind MUST come before the command.
+                val packBin = components.prootPath?.let { File(it).parentFile }
+                if (packBin != null && packBin.isDirectory) {
+                    cmd.add("-b")
+                    cmd.add("${packBin.canonicalPath}:${packBin.canonicalPath}")
+                }
+                // Materialize the guest loader where the exec can always reach it: copy the
+                // verified real loader (rootfs/lib ELF) into the pack bin dir.
+                var loaderExec: String? = null
+                val loaderSrc = components.guestLoaderPath?.let { File(it) }
+                if (packBin != null && loaderSrc != null && isElfFile(loaderSrc.path) && loaderSrc.length() > 65536) {
+                    val dst = File(packBin, "guest-ld.so")
+                    val copied = runCatching {
+                        loaderSrc.copyTo(dst, overwrite = true)
+                        dst.setExecutable(true, false)
+                        isElfFile(dst.path)
+                    }.getOrDefault(false)
+                    if (copied) loaderExec = dst.canonicalPath
+                }
+                if (loaderExec == null) loaderExec = guestPath(components.guestLoaderPath)
+
+                // box64 resolution order: inside rootfs (mirror path) → inside pack bin
+                // (identity path) → bound in separately.
+                var box64Exec: String? = null
+                val box64InRootfs = guestPath(components.box64Path)?.let { "$termuxGlibc$it" }
+                if (box64InRootfs != null) {
+                    box64Exec = box64InRootfs
+                } else if (components.box64Path != null && packBin != null &&
+                    runCatching { File(components.box64Path).canonicalPath.startsWith(packBin.canonicalPath) }.getOrDefault(false)
+                ) {
+                    box64Exec = File(packBin, "box64").canonicalPath
+                } else if (components.box64Path != null) {
+                    cmd.add("-b")
+                    cmd.add("${components.box64Path}:/nexusbox64")
+                    box64Exec = "/nexusbox64"
+                } else {
+                    warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
+                }
                 cmd.add("--kill-on-exit")
-                // Explicit loader chain: start THROUGH the guest loader (a real ELF file in
-                // the rootfs) and let it load box64 with an explicit --library-path. proot
-                // translates the execve path itself; relying on box64's own PT_INTERP is
-                // fragile — it points at the Termux glibc path, which only exists through
-                // the mirror bind, and any miss there fails the whole exec with ENOENT
-                // (proot's add_interp → translate_and_check_exec → access(host_path)).
-                // Starting through the loader works for any glibc layout and degrades to a
-                // precise error naming the loader file when the pack is broken.
-                val loaderGuest = guestPath(components.guestLoaderPath)
-                if (loaderGuest != null) {
-                    cmd.add(loaderGuest)
+                // Exec the loader explicitly; it loads box64 in-process (its PT_INTERP is
+                // irrelevant when ld.so is invoked directly) with an explicit library path.
+                if (loaderExec != null) {
+                    cmd.add(loaderExec)
                     cmd.add("--library-path")
                     cmd.add(
                         listOf("/lib", "/lib64", "/usr/lib", "/usr/lib64")
@@ -421,21 +464,27 @@ object PcRuntimePack {
                             .joinToString(":"),
                     )
                 }
-                val box64Guest = guestPath(components.box64Path)?.let { "$termuxGlibc$it" }
-                if (box64Guest != null) {
-                    // box64 inside the rootfs (Mobox layout) — served through the mirror bind.
-                    cmd.add(box64Guest)
-                } else if (components.box64Path != null) {
-                    // box64 outside the rootfs: bind it into the guest; the loader above
-                    // loads it from there.
-                    cmd.add("-b")
-                    cmd.add("${components.box64Path}:/nexusbox64")
-                    cmd.add("/nexusbox64")
-                } else {
-                    warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
-                }
+                box64Exec?.let { cmd.add(it) }
                 cmd.add(wineGuest)
                 cmd.add("/nexusrom/" + exe.name)
+                // Honest diagnostics of what THIS device actually has, printed to the console.
+                fun probe(path: String?): String {
+                    if (path == null) return "missing"
+                    val f = File(path)
+                    if (!f.isFile) return "missing"
+                    val magic = runCatching {
+                        val b = ByteArray(4)
+                        val n = f.inputStream().use { it.read(b) }
+                        if (n == 4 && b[0] == 0x7F.toByte() && b[1] == 'E'.code.toByte() &&
+                            b[2] == 'L'.code.toByte() && b[3] == 'F'.code.toByte()
+                        ) "elf" else "NOT-ELF"
+                    }.getOrDefault("unreadable")
+                    return "${f.length()} B $magic"
+                }
+                warnings += "pack-check: loader=${probe(components.guestLoaderPath)}"
+                warnings += "pack-check: box64=${probe(components.box64Path)}"
+                warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
+                warnings += "pack-check: PROOT_NO_SECCOMP=1 (classic ptrace tracing), binds precede command"
                 LaunchPlan(cmd, env, "proot", warnings)
             }
             else -> {
