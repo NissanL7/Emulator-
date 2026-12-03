@@ -203,7 +203,7 @@ jobs:
         run: |
           mkdir -p comps
           PID=54240888   # wow64 install channel (from Mobox install script)
-          for PKG in wine-9.3-vanilla-wow64.tar.xz glibc-prefix.tar.xz wined3d.tar.xz dxvk.tar.xz scripts.tar.xz; do
+          for PKG in wine-9.3-vanilla-wow64.tar.xz glibc-prefix.tar.xz wined3d.tar.xz dxvk.tar.xz scripts.tar.xz box86-box64-binaries.tar.xz; do
             OUT="comps/${PKG%.tar.xz}.tar.xz"
             curl -fsSL --max-time 900 "https://gitlab.com/api/v4/projects/$PID/repository/files/$PKG/raw?ref=main" -o "$OUT" \
               && echo "::notice::downloaded $(file -b "$OUT" | cut -c1-50) $(du -h "$OUT" | cut -f1) [$PKG]" \
@@ -245,6 +245,10 @@ jobs:
             grep -rn "LD_LIBRARY_PATH" pack/rootfs/opt/scripts/ 2>/dev/null | grep -v Binary | head -15
             echo "=== mobox launcher lines 1-60 ==="
             sed -n '1,60p' pack/rootfs/opt/scripts/mobox 2>/dev/null
+            echo "=== box86-box64-binaries tree ==="
+            find extracted/box86-box64-binaries -maxdepth 4 2>/dev/null | head -40
+            echo "=== x86_64 libs search (extracted + rootfs) ==="
+            find pack/rootfs extracted/box86-box64-binaries \( -name "libc.so.6" -o -name "ld-linux-x86*" \) 2>/dev/null | head -10
             find pack/rootfs \( -name "libc.so.6" -o -name "libm.so.6" -o -name "ld-linux-x86*" \) 2>/dev/null | head -10
             find pack/rootfs -path "*x86_64-linux-gnu*" -name "libc.so*" 2>/dev/null | head -5
             ls pack/rootfs/wine-9.3-vanilla-wow64/lib 2>/dev/null | head -8
