@@ -28,12 +28,16 @@ jobs:
         run: |
           cd box64
           mkdir build && cd build
+          set -o pipefail
           cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DARM_DYNAREC=ON \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26
-          make -j$(nproc)
-          file box64
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 2>&1 | tee cmake.log || true
+          make -j$(nproc) 2>&1 | tee make.log
+          echo "=== errors ==="
+          grep -aiE "error|fatal" cmake.log make.log | head -20 > fails.txt || true
+          cat fails.txt || true
+          awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>400) line=substr(line,1,400); print "::error::" line }' fails.txt || true
 
       - name: Upload box64 binary
         uses: actions/upload-artifact@v4
@@ -92,10 +96,11 @@ jobs:
             fi
           done
           ls -la pack/bin || true
-          echo "box64_present=$(test -f pack/bin/box64-android-arm64 && echo yes || echo no)" >> $GITHUB_OUTPUT
-          echo "proot_present=$(test -f pack/bin/proot-android-arm64 && echo yes || echo no)" >> $GITHUB_OUTPUT
+          N=$(ls pack/bin 2>/dev/null | wc -l)
+          echo "bin_count=$N" >> $GITHUB_OUTPUT
 
       - name: Assemble starter pack ZIP
+        if: steps.dl.outputs.bin_count != '0'
         run: |
           cat > pack/launch.json <<'JSON'
           {}
@@ -108,15 +113,16 @@ jobs:
           - bin/proot-android-arm64 — proot (GPL-2.0, github.com/proot-me/proot), optional
 
           STILL MISSING for full Windows execution: a Wine build usable on Android and a
-          glibc rootfs — see docs/PC-RUNTIME.md in the Nexus repository and the open-source
-          Mobox project (github.com/olegos2/mobox) which documents the Wine/rootfs
-          components it uses. Import this pack via PC Compatibility -> Import pack (ZIP):
-          Nexus will list exactly which components were found and which are missing.
+          glibc rootfs. The open-source Mobox project (github.com/olegos2/mobox) documents
+          and downloads the Wine/rootfs components it uses (GitLab package repos). Import
+          this pack via PC Compatibility -> Import pack (ZIP): Nexus lists exactly which
+          components were found and which are still missing.
           MD
           (cd pack && zip -r ../NexusPCRuntimePack.zip .)
           ls -la NexusPCRuntimePack.zip
 
       - name: Attach starter pack to release
+        if: steps.dl.outputs.bin_count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
