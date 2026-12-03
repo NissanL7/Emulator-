@@ -2,6 +2,8 @@ package com.nexus.gamehub.ui.pc
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +59,7 @@ import com.nexus.gamehub.ui.components.StatusChip
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PCCompatScreen(
     container: AppContainer,
@@ -76,8 +78,9 @@ fun PCCompatScreen(
     var packVersion by remember { mutableStateOf(0) }
     val packComponents = remember(packVersion) { container.pcRuntimeInstaller.installed() }
     val packStats = remember(packVersion) { container.pcRuntimeInstaller.packStats() }
-    var packStatusText by remember { mutableStateOf("") }
+        var packStatusText by remember { mutableStateOf("") }
     var packStatusOk by remember { mutableStateOf<Boolean?>(null) }
+    var packStatusWarn by remember { mutableStateOf(false) }
     var installingPack by remember { mutableStateOf(false) }
     var showPackHelp by remember { mutableStateOf(false) }
     val pcGames by container.gameRepository.observeAll().collectAsState(initial = emptyList())
@@ -87,11 +90,14 @@ fun PCCompatScreen(
             installingPack = true
             packStatusText = "Extracting runtime pack…"
             packStatusOk = null
+            packStatusWarn = false
             scope.launch {
                 val result = container.pcRuntimeInstaller.installFromUri(uri)
                 packStatusOk = result.success
+                packStatusWarn = !result.success && result.extracted
                 packStatusText = when {
-                    result.success -> "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB. See the checklist below."
+                    result.success ->
+                        "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB — see checklist below."
                     else -> result.error ?: "Install failed."
                 }
                 installingPack = false
@@ -220,12 +226,17 @@ fun PCCompatScreen(
                             color = when {
                                 installingPack -> NexusColors.Blue
                                 packStatusOk == true -> NexusColors.Green
+                                packStatusWarn -> NexusColors.Amber
+                                packStatusOk == null -> MaterialTheme.colorScheme.onSurfaceVariant
                                 else -> NexusColors.Red
                             },
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Button(
                             onClick = { packPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                             enabled = !installingPack,

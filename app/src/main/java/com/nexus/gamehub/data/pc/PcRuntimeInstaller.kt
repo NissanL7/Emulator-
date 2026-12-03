@@ -24,6 +24,9 @@ class PcRuntimeInstaller(private val context: Context) {
         val error: String?,
         val extractedBytes: Long,
         val fileCount: Int,
+        // true when the ZIP fully extracted; !success + extracted = pack is fine but
+        // not launchable (missing components) — a warning state, not a failure.
+        val extracted: Boolean = false,
     )
 
     sealed class Progress {
@@ -104,10 +107,11 @@ class PcRuntimeInstaller(private val context: Context) {
                     success = components.isLaunchable,
                     components = components,
                     error = if (components.isLaunchable) null else
-                        "Pack installed, but no launchable runtime layout was found. Missing: " +
-                            components.missingRequirements().joinToString("; "),
+                        "Pack installed: $fileCount files, ${totalBytes / (1024 * 1024)} MB. Not launchable yet — " +
+                            "the checklist below shows exactly which components are still missing.",
                     extractedBytes = totalBytes,
                     fileCount = fileCount,
+                    extracted = true,
                 )
                 onProgress(Progress.Done(result))
                 result
