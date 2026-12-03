@@ -158,5 +158,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if ! gh release view v0.1.0-debug --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/v0.1.0-debug" 2>/dev/null || true
+            gh release create v0.1.0-debug \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "Nexus Game Hub — debug build" \
+              --latest \
+              --notes "Debug build, Android 8.0+ (arm64). APK and PC starter runtime pack are attached by CI."
+          fi
           gh release upload v0.1.0-debug NexusPCRuntimePack.zip --clobber \
             --repo "${{ github.repository }}" && echo "uploaded" || echo "release upload failed (continuing)"
