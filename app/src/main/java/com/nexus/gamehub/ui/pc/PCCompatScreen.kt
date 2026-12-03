@@ -461,24 +461,31 @@ fun PCCompatScreen(
                             Text("1. Starter pack (Box64 + proot) — DIRECT download, built by this repo's CI")
                         }
                         TextButton(onClick = {
+                            container.remoteIntegrations.openUrl(
+                                "https://github.com/NissanL7/Emulator-/releases/download/v0.1.0-debug/NexusFullRuntimePack.zip",
+                            )
+                        }) {
+                            Text("2. FULL pack (Wine + glibc rootfs, Mobox components) — DIRECT download if CI built it")
+                        }
+                        TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/NissanL7/Emulator-/releases/tag/v0.1.0-debug")
                         }) {
-                            Text("2. Releases page (APK + updated packs)")
+                            Text("3. Releases page (APK + all packs)")
                         }
                         TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/ptitSeb/box64")
                         }) {
-                            Text("3. Box64 source (MIT) — pc-runtime.yml in this repo compiles it with the NDK")
+                            Text("4. Box64 source (MIT) — pc-runtime.yml in this repo compiles it with the NDK")
                         }
                         TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/olegos2/mobox")
                         }) {
-                            Text("4. Wine + rootfs components — the open-source Mobox project documents the ones it uses")
+                            Text("5. Wine + rootfs components — the open-source Mobox project documents the ones it uses")
                         }
                         TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/proot-me/proot")
                         }) {
-                            Text("5. proot source (GPL-2.0, optional)")
+                            Text("6. proot source (GPL-2.0, optional)")
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(

@@ -217,7 +217,19 @@ object PcRuntimePack {
                 else -> "$it/usr/lib:$it/lib" to ""
             }
             val combined = if (fallbackDirs.isBlank()) primaryDirs else "$primaryDirs:$fallbackDirs"
-            env["BOX64_LD_LIBRARY_PATH"] = combined
+            // Wine's own helper libs (lib/wine/...) live next to the binary — add them when
+            // present AND contained in the rootfs (never leak host-side dirs into the search path).
+            val rootfsCanonical = File(it).canonicalPath.trimEnd('/')
+            val wineDir = File(components.winePath ?: "").parentFile
+            val extraDirs = buildList {
+                wineDir?.resolve("../lib/wine")?.canonicalFile?.let { f ->
+                    if (f.isDirectory && f.path.startsWith("$rootfsCanonical/")) add(f.path)
+                }
+                wineDir?.resolve("../lib")?.canonicalFile?.let { f ->
+                    if (f.isDirectory && f.path.startsWith("$rootfsCanonical/")) add(f.path)
+                }
+            }
+            env["BOX64_LD_LIBRARY_PATH"] = (extraDirs + combined).joinToString(":")
         }
         env.putAll(extraEnv)
 

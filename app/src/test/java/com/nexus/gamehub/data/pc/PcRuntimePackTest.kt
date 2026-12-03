@@ -109,7 +109,10 @@ class PcRuntimePackTest {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
         val rootfs = createTempDir()
         val wineX86 = File.createTempFile("winex86", "").apply { writeBytes(elfHeader(62)) }
-        val wineArm = File.createTempFile("winearm", "").apply { writeBytes(elfHeader(183)) }
+        val wineArm = File(rootfs, "usr/bin/wine")
+        wineArm.parentFile.mkdirs()
+        wineArm.writeBytes(elfHeader(183))
+        File(rootfs, "usr/bin/../lib/wine").mkdirs() // wine helper lib dir exists -> must be prepended
         try {
             val x86Plan = PcRuntimePack.buildLaunchPlan(
                 PcRuntimePack.Components(null, "/box64", wineX86.absolutePath, rootfs.absolutePath, null, "direct"),
@@ -124,9 +127,9 @@ class PcRuntimePackTest {
                 exe.absolutePath, "/prefix",
             )
             val armLd = armPlan.environment["BOX64_LD_LIBRARY_PATH"] ?: ""
-            assertTrue(armLd.trim().split(":").first().contains("aarch64-linux-gnu"))
+            assertTrue(armLd.startsWith(wineArm.parentFile.resolve("../lib/wine").canonicalPath))
         } finally {
-            exe.delete(); wineX86.delete(); wineArm.delete()
+            exe.delete(); wineX86.delete()
         }
     }
 

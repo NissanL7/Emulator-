@@ -33,6 +33,19 @@ redistributed today:
 | `launch.json` | empty (defaults; add overrides if needed) |
 | `README-PACK.md` | pack contents + license attribution |
 
+## Full pack — Wine + rootfs (Mobox components)
+
+When the `full-pack` CI job succeeds it also attaches **NexusFullRuntimePack.zip**: the starter
+components PLUS Wine (wow64 build, LGPL-2.1) and the glibc rootfs it needs (LGPL-2.1), fetched
+from the same public GitLab package repos the open-source Mobox project downloads (all sources
+linked below). Layout: `bin/box64`, `bin/proot`, `rootfs/` (glibc tree + wine at
+`rootfs/usr/bin/wine`), `launch.json {"strategy": "direct"}`. Nexus auto-detects
+box64 ✔ proot ✔ wine ✔ rootfs ✔ and strategy `direct` (box64 → wine → program).
+
+Honest limits even with the full pack: GUI apps need a display layer (Mobox pairs with
+Termux:X11-class apps; Nexus currently surfaces a console screen), GPU-accelerated DXVK needs
+turnip/virgl drivers (extra Mobox packages), and performance depends on translation.
+
 **Honest capability of the starter pack:** strategy auto-detects `"none"` — Nexus will report
 box64 ✔ and proot ✔ but clearly list **Wine + glibc rootfs as missing** (they are the Windows
 API layer and the Linux userland; not redistributable as-is and 100s of MB). A full Windows

@@ -198,52 +198,44 @@ jobs:
           echo "::notice::wine/rootfs/glibc lines:"
           grep -h -nE 'wine|rootfs|glibc|bootstrap' mobox/pm-*.sh 2>/dev/null | head -40 | while read -r L; do echo "::notice::${L:0:300}"; done
 
-      - name: Download Mobox component packages (GitLab repo files)
+      - name: Download Mobox component packages (.tar.xz raw repo files)
         continue-on-error: true
         run: |
           mkdir -p comps
-          # Persist the package-manager scripts into the repo for full inspection
-          cat mobox/pm-*.sh > pm-inspect.txt 2>/dev/null || true
-          { echo "--- attempt log: candidate package raw-file downloads ---"; } >> pm-inspect.txt
-          git config user.email "ci@nexus.local"; git config user.name "CI Logger"
-          git add pm-inspect.txt && git commit -m "ci: mobox package-manager inspect dump [skip ci]" || true
-          git push origin "HEAD:${GITHUB_REF_NAME}" || true
-          echo "::notice::=== package-manager script (full) ==="
-          head -80 mobox/pm-54240888.sh 2>/dev/null | while read -r L; do echo "::notice::${L:0:250}"; done
-          # Mobox stores packages as GitLab repo files fetched via the raw API.
-          # Package names observed in the script: wine-9.3-vanilla-wow64, wine-ge-custom-8-25,
-          # wine-ge-custom, wine-8.0.2, glibc-prefix, wined3d.
-          for PID in 54240888 52465323; do
-            for PKG in wine-9.3-vanilla-wow64 wine-ge-custom-8-25 glibc-prefix wined3d rootfs; do
-              OUT="comps/${PKG}-${PID}.bin"
-              curl -fsSL --max-time 900 "https://gitlab.com/api/v4/projects/$PID/repository/files/$PKG/raw?ref=main" -o "$OUT" \
-                && echo "::notice::downloaded $(file -b "$OUT" | cut -c1-60) $(ls -la "$OUT" | awk '{print $5}') B [$PKG @ $PID]" \
-                || { echo "::warning::$PKG @ $PID not found"; rm -f "$OUT"; }
-            done
+          PID=54240888   # wow64 install channel (from Mobox install script)
+          for PKG in wine-9.3-vanilla-wow64.tar.xz glibc-prefix.tar.xz wined3d.tar.xz dxvk.tar.xz; do
+            OUT="comps/${PKG%.tar.xz}.tar.xz"
+            curl -fsSL --max-time 900 "https://gitlab.com/api/v4/projects/$PID/repository/files/$PKG/raw?ref=main" -o "$OUT" \
+              && echo "::notice::downloaded $(file -b "$OUT" | cut -c1-50) $(du -h "$OUT" | cut -f1) [$PKG]" \
+              || { echo "::warning::$PKG not found on project $PID"; rm -f "$OUT"; }
           done
 
-      - name: Inspect archives (structure discovery)
+      - name: Extract Mobox packages, merge glibc trees, place wine ELF
+        continue-on-error: true
         run: |
-          for F in comps/comp-*.bin; do
-            [ -e "$F" ] || { echo "::warning::no archives downloaded"; break; }
-            echo "=== $F: $(file -b "$F" | cut -c1-80) ==="
-            case "$(file -b "$F")" in
-              *gzip*) tar tf "$F" 2>/dev/null | head -20 ;;
-              *Zip*) unzip -l "$F" 2>/dev/null | head -22 ;;
-            esac
-          done | while read -r L; do echo "::notice::${L:0:200}"; done
-          mkdir -p extracted
-          for F in comps/comp-*.bin; do
-            [ -e "$F" ] || break
-            D="extracted/$(basename $F .bin)"
-            mkdir -p "$D"
-            case "$(file -b "$F")" in
-              *gzip*) tar xf "$F" -C "$D" 2>/dev/null || true ;;
-              *Zip*) unzip -qo "$F" -d "$D" 2>/dev/null || true ;;
-            esac
+          mkdir -p pack/rootfs
+          OK=0
+          for T in comps/*.tar.xz; do
+            [ -e "$T" ] || { echo "::error::no Mobox packages downloaded"; break; }
+            D="extracted/$(basename "$T" .tar.xz)"; mkdir -p "$D"
+            if tar xf "$T" -C "$D" 2>/dev/null; then OK=$((OK+1)); else echo "::warning::extract failed: $T"; fi
+            if [ -d "$D/glibc" ]; then
+              cp -rA "$D/glibc/." pack/rootfs/
+            else
+              echo "::warning::no glibc/ tree in $T; top: $(find "$D" -maxdepth 2 | head -6 | tr '\n' ' ' | cut -c1-240)"
+            fi
           done
-          echo "::notice::extracted trees:"
-          find extracted -maxdepth 3 | head -60 | while read -r L; do echo "::notice::$L"; done
+          echo "::notice::merged $OK packages; rootfs top: $(find pack/rootfs -maxdepth 2 | head -15 | tr '\n' ' ' | cut -c1-240)"
+          WINE=$(find pack/rootfs -type f \( -name wine -o -name wine64 -o -name wine-stable \) -print 2>/dev/null | head -1)
+          if [ -n "$WINE" ]; then
+            echo "::notice::wine ELF: $WINE -> $(file -b "$WINE" | cut -c1-80)"
+            mkdir -p pack/rootfs/usr/bin
+            cp -f "$WINE" pack/rootfs/usr/bin/wine
+            chmod +x pack/rootfs/usr/bin/wine 2>/dev/null || true
+            echo "::notice::wine placed at rootfs/usr/bin/wine"
+          else
+            echo "::error::no wine ELF found in merged rootfs: $(find pack/rootfs -maxdepth 4 -name '*wine*' | head -8 | tr '\n' ' ' | cut -c1-240)"
+          fi
 
       - name: Download our box64/proot and assemble full pack
         env:
@@ -257,40 +249,24 @@ jobs:
             [ -n "$MAIN" ] || MAIN=$(find /tmp/dl/$A -type f 2>/dev/null | head -1)
             [ -n "$MAIN" ] && cp "$MAIN" pack/bin/$(echo $A | cut -d- -f1)
           done
-          # Wine: first usable wine/wine64 binary in the Mobox material, keep its neighborhood
-          WINE=$(find extracted -type f \( -name wine -o -name wine64 -o -name wine-preloader \) 2>/dev/null | head -1)
-          if [ -n "$WINE" ]; then
-            WINEDIR=$(dirname "$WINE")
-            mkdir -p pack/wine
-            cp -r "$WINEDIR"/. pack/wine/ 2>/dev/null || cp "$WINE" pack/wine/bin/wine
-            echo "::notice::wine placed from $WINE"
-          else
-            echo "::error::no wine binary found in downloaded components"
-          fi
-          # Rootfs: material containing usr/lib + libc.so.6 (x86_64 multiarch or aarch64)
-          ROOTFS=$(find extracted -type f -name "libc.so.6" 2>/dev/null | head -1)
-          if [ -n "$ROOTFS" ]; then
-            RDIR=$(dirname "$(dirname "$(dirname "$ROOTFS")")")
-            mkdir -p pack/rootfs && cp -r "$RDIR"/. pack/rootfs/ 2>/dev/null || cp -r "$(dirname "$ROOTFS")" pack/rootfs/
-            echo "::notice::rootfs placed from $RDIR"
-          else
-            echo "::error::no glibc rootfs (libc.so.6) found in downloaded components"
+          if [ ! -f pack/rootfs/usr/bin/wine ]; then
+            echo "::error::wine missing from rootfs — full pack not assembled"; exit 0
           fi
           echo '{"strategy": "direct"}' > pack/launch.json
           cat > pack/README-PACK-FULL.md <<'MD'
           # Nexus FULL runtime pack (EXPERIMENTAL)
 
           Adds Wine + glibc rootfs (Mobox-project components: Wine LGPL-2.1, glibc LGPL-2.1+)
-          on top of the starter pack's Box64 (MIT) + proot (GPL-2.0).
-          After import, Nexus should show box64 ✔ proot ✔ wine ✔ rootfs ✔ and strategy "direct".
-          Still needed at run time for GUI apps: a display layer; console programs run headless.
-          Sources are linked in the repository README and docs/PC-RUNTIME.md.
+          on top of the starter pack's Box64 (MIT) + proot (GPL-2.0). Wine is placed inside the
+          rootfs; Nexus detects strategy "direct" (box64 -> wine -> program).
+          Still needed for GUI apps: a display layer (Mobox uses Termux:X11-class solutions);
+          console programs run headless. Source links: repository README and docs/PC-RUNTIME.md.
           MD
           (cd pack && zip -r ../NexusFullRuntimePack.zip .)
-          ls -la NexusFullRuntimePack.zip
+          du -h NexusFullRuntimePack.zip
 
       - name: Attach full pack to release
-        if: steps.assemble.outputs.ok != 'skip'
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         continue-on-error: true
