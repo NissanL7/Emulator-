@@ -17,6 +17,29 @@ established Termux-class setups use, and the same reason it works without root.
 Nexus ships none of these (licensing + 500 MB+ size). You assemble the pack; Nexus validates,
 extracts and drives it.
 
+## Starter pack — built by CI, ready to download
+
+The repository's `pc-runtime` workflow compiles Box64 from source (NDK, `ANDROID=ON`,
+`ARM_DYNAREC=ON`, android-29) and assembles a **starter pack** containing what can be legally
+redistributed today:
+
+**Download:** [NexusPCRuntimePack.zip](https://github.com/NissanL7/Emulator-/releases/download/v0.1.0-debug/NexusPCRuntimePack.zip)
+(≈15 MB, attached to release `v0.1.0-debug`; private repo — owner-only until the repo is public)
+
+| Contents | Notes |
+|---|---|
+| `bin/box64` | compiled by CI — MIT, source: github.com/ptitSeb/box64 |
+| `bin/proot` (+ `loader`, `proot-userland`) | prebuilt from github.com/green-green-avk/build-proot-android — proot GPL-2.0, scripts MIT, libtalloc GPL-3.0 |
+| `launch.json` | empty (defaults; add overrides if needed) |
+| `README-PACK.md` | pack contents + license attribution |
+
+**Honest capability of the starter pack:** strategy auto-detects `"none"` — Nexus will report
+box64 ✔ and proot ✔ but clearly list **Wine + glibc rootfs as missing** (they are the Windows
+API layer and the Linux userland; not redistributable as-is and 100s of MB). A full Windows
+execution pack = starter pack + Wine build + rootfs (see Mobox's documentation of the
+components it uses: github.com/olegos2/mobox). Requires **Android 10 (API 29)+** devices for
+the compiled Box64.
+
 ## Required ZIP layout
 
 ```

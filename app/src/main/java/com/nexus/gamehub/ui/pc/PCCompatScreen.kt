@@ -404,24 +404,31 @@ fun PCCompatScreen(
                         )
                         Spacer(Modifier.height(10.dp))
                         TextButton(onClick = {
+                            container.remoteIntegrations.openUrl(
+                                "https://github.com/NissanL7/Emulator-/releases/download/v0.1.0-debug/NexusPCRuntimePack.zip",
+                            )
+                        }) {
+                            Text("1. Starter pack (Box64 + proot) — DIRECT download, built by this repo's CI")
+                        }
+                        TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/NissanL7/Emulator-/releases/tag/v0.1.0-debug")
                         }) {
-                            Text("1. Starter pack (Box64 + proot) — built by this repo's CI, on the Releases page")
+                            Text("2. Releases page (APK + updated packs)")
                         }
                         TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/ptitSeb/box64")
                         }) {
-                            Text("2. Box64 source (MIT) — build with the Android NDK; pc-runtime.yml in this repo does it")
+                            Text("3. Box64 source (MIT) — pc-runtime.yml in this repo compiles it with the NDK")
                         }
                         TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/olegos2/mobox")
                         }) {
-                            Text("3. Wine + rootfs components — the open-source Mobox project documents the ones it uses")
+                            Text("4. Wine + rootfs components — the open-source Mobox project documents the ones it uses")
                         }
                         TextButton(onClick = {
                             container.remoteIntegrations.openUrl("https://github.com/proot-me/proot")
                         }) {
-                            Text("4. proot source (GPL-2.0, optional)")
+                            Text("5. proot source (GPL-2.0, optional)")
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
