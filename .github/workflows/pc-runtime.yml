@@ -27,10 +27,18 @@ jobs:
       - name: Cross-compile for Android arm64 (bionic)
         run: |
           # Box64 needs obstack (glibc-only); bundle the standalone port used by musl distros.
+          # Its obstack.c includes <config.h> outside glibc, so provide a stub.
           git clone --depth 1 https://github.com/void-linux/musl-obstack.git "$GITHUB_WORKSPACE/libobstack"
+          mkdir -p "$GITHUB_WORKSPACE/obstack-build" && : > "$GITHUB_WORKSPACE/obstack-build/config.h"
           NDKCC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
-          "$NDKCC" -O2 -c "$GITHUB_WORKSPACE/libobstack/obstack.c" -I"$GITHUB_WORKSPACE/libobstack" -o "$GITHUB_WORKSPACE/obstack.o"
-          "$NDKCC" -O2 -c "$GITHUB_WORKSPACE/libobstack/obstack_printf.c" -I"$GITHUB_WORKSPACE/libobstack" -o "$GITHUB_WORKSPACE/obstack_printf.o"
+          for SRC in obstack obstack_printf; do
+            if ! "$NDKCC" -O2 -c "$GITHUB_WORKSPACE/libobstack/$SRC.c" \
+                 -I"$GITHUB_WORKSPACE/obstack-build" -I"$GITHUB_WORKSPACE/libobstack" \
+                 -o "$GITHUB_WORKSPACE/$SRC.o" 2> "$GITHUB_WORKSPACE/$SRC-err.log"; then
+              tail -10 "$GITHUB_WORKSPACE/$SRC-err.log" | while read -r LINE; do echo "::error::$LINE"; done
+              exit 1
+            fi
+          done
 
           cd box64
           mkdir build && cd build
@@ -38,8 +46,8 @@ jobs:
             -DARM_DYNAREC=ON \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
-            -DCMAKE_C_FLAGS="-I$GITHUB_WORKSPACE/libobstack" \
-            -DCMAKE_EXE_LINKER_FLAGS="$GITHUB_WORKSPACE/obstack.o" 2>&1 | tee cmake.log || true
+            -DCMAKE_C_FLAGS="-I$GITHUB_WORKSPACE/obstack-build -I$GITHUB_WORKSPACE/libobstack" \
+            -DCMAKE_EXE_LINKER_FLAGS="$GITHUB_WORKSPACE/obstack.o $GITHUB_WORKSPACE/obstack_printf.o" 2>&1 | tee cmake.log || true
           make -j$(nproc) 2>&1 | tee make.log || true
           echo "=== reported errors ==="
           grep -aiE "error:|fatal error|Error [0-9]|CMake Error" cmake.log make.log 2>/dev/null | head -20 > fails.txt || true
