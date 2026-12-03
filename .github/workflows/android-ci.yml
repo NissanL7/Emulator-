@@ -7,6 +7,9 @@ on:
       - "ci-log.txt"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,10 +40,10 @@ jobs:
         if: failure()
         run: |
           cat gradle-output.log gradle-output2.log 2>/dev/null > combined.log || true
-          grep -a -A6 "^e: " combined.log | head -160 > fails.txt || true
+          grep -a -A14 "^e: file.*EmulatorRuntimeScreen" combined.log | head -200 > fails.txt || true
           echo "===== failure context ====="
           cat fails.txt || true
-          awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>380) line=substr(line,1,380); print "::error::" line }' fails.txt | awk 'NR<=25' || true
+          awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>900) line=substr(line,1,900); print "::error::" line }' fails.txt | awk 'NR<=25' || true
 
       - name: Dump full log into repo
         if: failure()
