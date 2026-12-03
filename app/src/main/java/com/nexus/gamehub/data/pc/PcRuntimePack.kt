@@ -114,6 +114,15 @@ object PcRuntimePack {
                 listOf("$rs/usr/bin/wine", "$rs/wine/bin/wine", "$rs/usr/bin/wine64")
                     .firstOrNull { isUsableFile(it) }
             }
+            // Mobox-style packs keep Wine in a versioned directory (e.g. rootfs/wine-9.3/bin/wine)
+            // and run it in place — wine self-locates its libs relative to the real binary path.
+            ?: rootfs?.let { rs ->
+                File(rs).listFiles()
+                    ?.filter { it.isDirectory && it.name != "usr" && it.name != "bin" }
+                    ?.sortedBy { it.name }
+                    ?.firstOrNull { isUsableFile(File(it, "bin/wine").path) }
+                    ?.let { File(it, "bin/wine").path }
+            }
         val guestLoader = rootfs?.let { rs ->
             listOf(
                 "$rs/lib/ld-linux-aarch64.so.1",
@@ -122,13 +131,16 @@ object PcRuntimePack {
             ).firstOrNull { isUsableFile(it) }
         }
 
-        val strategy = when (meta.strategyOverride) {
-            "direct", "proot" -> meta.strategyOverride
-            else -> when {
-                box64 != null && wine != null -> "direct"
+        val strategy = when {
+            // An explicit launch.json override is honored ONLY when its required binaries
+            // actually exist — forcing "direct" with box64 missing produced unrunnable
+            // layouts (ProcessBuilder executed the literal fallback "box64").
+            meta.strategyOverride == "direct" && box64 != null && wine != null -> "direct"
+            meta.strategyOverride == "proot" &&
                 proot != null && rootfs != null && wine != null && guestLoader != null -> "proot"
-                else -> "none"
-            }
+            box64 != null && wine != null -> "direct"
+            proot != null && rootfs != null && wine != null && guestLoader != null -> "proot"
+            else -> "none"
         }
         val effectiveWine = if (meta.guestWineOverride != null && strategy == "proot") {
             meta.guestWineOverride

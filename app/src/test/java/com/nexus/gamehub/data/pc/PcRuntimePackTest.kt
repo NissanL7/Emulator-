@@ -57,9 +57,11 @@ class PcRuntimePackTest {
             assertFalse(incomplete.isLaunchable)
             assertTrue(incomplete.missingRequirements().any { it.contains("linker") })
 
-            // An explicit override forces the strategy even when a piece is missing.
+            // An explicit override is honored only when the required pieces actually exist —
+            // a forced strategy with missing binaries produced unrunnable layouts.
             val forced = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("proot", null, emptyMap()))
-            assertEquals("proot", forced.strategy)
+            assertEquals("none", forced.strategy)
+            assertFalse(forced.isLaunchable)
 
             // With the loader present, auto-detection resolves the proot strategy on its own.
             File(tmp, "rootfs/lib").mkdirs()
@@ -161,6 +163,35 @@ class PcRuntimePackTest {
             assertTrue(plan.warnings.isNotEmpty())
         } finally {
             exe.delete()
+        }
+    }
+
+    @Test
+    fun `override is ignored when box64 is missing and versioned wine dir is detected`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
+        try {
+            // Wine only, in a Mobox-style versioned dir; NO box64.
+            File(tmp, "rootfs/wine-9.3-test/bin").mkdirs()
+            File(tmp, "rootfs/wine-9.3-test/bin/wine").writeText("ELF-wine")
+            File(tmp, "rootfs/usr/lib").mkdirs()
+            File(tmp, "rootfs/lib").mkdirs()
+            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ELF-loader")
+
+            val forced = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("direct", null, emptyMap()))
+            assertEquals("none", forced.strategy)
+            assertFalse(forced.isLaunchable)
+
+            // With box64 present, auto-detection finds "direct" via the versioned wine dir.
+            File(tmp, "bin").mkdirs()
+            File(tmp, "bin/box64").writeText("ELF-box64")
+            val ok = PcRuntimePack.validate(tmp.absolutePath)
+            assertEquals("direct", ok.strategy)
+            assertTrue(ok.isLaunchable)
+            assertTrue(ok.winePath!!.endsWith("wine-9.3-test/bin/wine"))
+        } finally {
+            exe.delete()
+            tmp.deleteRecursively()
         }
     }
 

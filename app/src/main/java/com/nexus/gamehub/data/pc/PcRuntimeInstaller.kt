@@ -98,6 +98,22 @@ class PcRuntimeInstaller(private val context: Context) {
                     return@withContext InstallResult(false, notLaunchable(), "The ZIP appears to be empty or unreadable.", 0, 0)
                 }
 
+                // Restore the executable bit for ELF binaries: java.util.zip loses unix
+                // permissions, and without +x ProcessBuilder exec fails (Permission denied).
+                packDir.walkBottomUp().forEach { f ->
+                    if (f.isFile) runCatching {
+                        f.inputStream().use { ins ->
+                            val magic = ByteArray(4)
+                            val n = ins.read(magic)
+                            if (n == 4 && magic[0] == 0x7F.toByte() && magic[1] == 'E'.code.toByte() &&
+                                magic[2] == 'L'.code.toByte() && magic[3] == 'F'.code.toByte()
+                            ) {
+                                f.setExecutable(true, false)
+                            }
+                        }
+                    }
+                }
+
                 val meta = PcRuntimePack.parseLaunchJson(
                     File(packDir, "launch.json").takeIf { it.isFile }?.readText(),
                 )
