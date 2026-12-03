@@ -283,31 +283,78 @@ object PcRuntimePack {
             }
             "proot" -> {
                 val exeDir = exe.parent ?: "/"
-                env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
                 val rootfsCanonical = File(components.rootfsPath ?: "/").canonicalPath.trimEnd('/')
                 fun guestPath(p: String?): String? {
                     if (p == null) return null
                     val c = File(p).canonicalPath
                     return if (c.startsWith("$rootfsCanonical/")) "/" + c.substring(rootfsCanonical.length + 1) else null
                 }
-                // Chain (identical to how Mobox runs its stack): proot maps the rootfs,
-                // then the ROOTFS LOADER starts the (glibc-linked) box64, which translates
-                // the (x86-64) wine, which runs the exe. Loader-execution makes the
-                // glibc interpreter resolution work without root.
+                // proot itself needs a HOST-writable scratch dir (PROOT_TMP_DIR) — without it
+                // it cannot create its glue rootfs and every execve fails ("can't create
+                // temporary directory: Permission denied"). The wineprefix dir doubles as it.
+                env["PROOT_TMP_DIR"] = winePrefixDir
+                // The prefix is bound INTO the guest; wine sees guest paths only.
+                val prefixGuest = "/nexusprefix"
+                env["WINEPREFIX"] = prefixGuest
+                env["HOME"] = prefixGuest
+                env["TMPDIR"] = prefixGuest
+                // BOX64_LD_LIBRARY_PATH must be GUEST paths — box64 runs inside the rootfs.
+                if (components.rootfsPath != null) {
+                    val rs = components.rootfsPath
+                    val wineArchForDirs = if (components.winePath != null) elfArch(readHeader(File(components.winePath))) else ElfArch.UNKNOWN
+                    val dirs = when (wineArchForDirs) {
+                        ElfArch.X86_64 ->
+                            listOf("$rs/usr/lib/x86_64-linux-gnu", "$rs/usr/lib64", "$rs/usr/lib", "$rs/lib/x86_64-linux-gnu", "$rs/lib")
+                        ElfArch.AARCH64 ->
+                            listOf("$rs/usr/lib/aarch64-linux-gnu", "$rs/usr/lib", "$rs/lib/aarch64-linux-gnu", "$rs/lib")
+                        else -> listOf("$rs/usr/lib", "$rs/lib")
+                    }
+                    val wineDir = File(components.winePath ?: "").parentFile
+                    val wineLibDirs = buildList {
+                        wineDir?.resolve("../lib/wine")?.canonicalFile?.let { f -> if (f.isDirectory) add(f.path) }
+                        wineDir?.resolve("../lib")?.canonicalFile?.let { f -> if (f.isDirectory) add(f.path) }
+                    }
+                    val guestLd = (wineLibDirs + dirs).map { d ->
+                        val c = File(d).canonicalPath
+                        if (c.startsWith("$rootfsCanonical/")) "/" + c.substring(rootfsCanonical.length + 1) else null
+                    }.filterNotNull().toMutableList()
+                    // Mobox binaries expect their glibc tree at the Termux prefix — bind the
+                    // rootfs there too and add its lib dir to the search path.
+                    val termuxGlibc = "/data/data/com.termux/files/usr/glibc"
+                    guestLd.add("$termuxGlibc/lib")
+                    env["BOX64_LD_LIBRARY_PATH"] = guestLd.joinToString(":")
+                }
+                val wineGuest = guestPath(components.winePath) ?: components.winePath ?: "/usr/bin/wine"
                 val loader = guestPath(components.guestLoaderPath)
                     ?: components.guestLoaderPath
                     ?: "/lib/ld-linux-aarch64.so.1"
-                val box64Guest = guestPath(components.box64Path)
-                val wineGuest = guestPath(components.winePath) ?: "/usr/bin/wine"
                 val cmd = mutableListOf(
                     components.prootPath ?: "proot",
                     "-0",
                     "-R", components.rootfsPath ?: "/",
                     "-b", "$exeDir:/nexusrom",
-                    "--kill-on-exit",
-                    loader,
+                    "-b", "$winePrefixDir:$prefixGuest",
                 )
-                box64Guest?.let { cmd.add(it) }
+                if (components.rootfsPath != null) {
+                    cmd.add("-b")
+                    cmd.add("${components.rootfsPath}:/data/data/com.termux/files/usr/glibc")
+                }
+                cmd.add("--kill-on-exit")
+                val box64Guest = guestPath(components.box64Path)
+                if (box64Guest != null) {
+                    // box64 lives inside the rootfs (Mobox layout): loader starts it directly.
+                    cmd.add(loader)
+                    cmd.add(box64Guest)
+                } else if (components.box64Path != null) {
+                    // box64 outside the rootfs (starter-pack layout): bind it into the guest.
+                    cmd.add("-b")
+                    cmd.add("${components.box64Path}:/nexusbox64")
+                    cmd.add(loader)
+                    cmd.add("/nexusbox64")
+                } else {
+                    cmd.add(loader)
+                    warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
+                }
                 cmd.add(wineGuest)
                 cmd.add("/nexusrom/" + exe.name)
                 LaunchPlan(cmd, env, "proot", warnings)

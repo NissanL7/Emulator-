@@ -48,6 +48,11 @@ class PcSessionLauncher(private val context: Context) {
         if (missing.isNotEmpty() && installer.installed().strategy == "none") {
             return@withContext StartResult(null, "Runtime pack incomplete — missing: ${missing.joinToString("; ")}")
         }
+        // proot needs host dirs up-front: its scratch (PROOT_TMP_DIR) and the prefix
+        // bind source. Guest-side paths are created by wine inside the rootfs bind.
+        installer.prefixDir.mkdirs()
+        plan.environment["PROOT_TMP_DIR"]?.let { java.io.File(it).mkdirs() }
+
         // Self-heal exec bits: java.util.zip drops unix permissions when a pack ZIP is
         // extracted, and imports made before the import-time repair predate that fix.
         // Every launch repairs the executable bit of every file the OS must exec —
