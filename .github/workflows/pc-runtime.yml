@@ -258,6 +258,27 @@ jobs:
             -f content="$(base64 -w0 fullpack-inspect.txt)" >/dev/null \
             && echo "::notice::dump uploaded to pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
             || echo "::warning::dump upload failed"
+          # x86_64 glibc runtime libs: box64 loads the x86-64 Wine and needs the guest's
+          # own-arch glibc (libc/libm/ld-linux/libstdc++/libgcc). The runner is amd64-native,
+          # so pull the real Ubuntu packages (glibc LGPL-2.1+, libstdc++ GPL-3 runtime exception).
+          mkdir -p x86libs && cd x86libs
+          for P in libc6 libstdc++6 libgcc-s1; do
+            apt-get download "$P" >/dev/null 2>&1 || echo "::warning::apt download failed: $P"
+          done
+          for D in ./*.deb; do
+            [ -e "$D" ] || continue
+            dpkg -x "$D" ext || ar p "$D" data.tar.xz 2>/dev/null | tar xJ -C ext 2>/dev/null || true
+          done
+          cd ..
+          if find x86libs -name "libc.so.6" | grep -q .; then
+            mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu pack/rootfs/lib/x86_64-linux-gnu
+            cp -a x86libs/ext/usr/lib/x86_64-linux-gnu/. pack/rootfs/usr/lib/x86_64-linux-gnu/ 2>/dev/null || true
+            cp -a x86libs/ext/lib/x86_64-linux-gnu/. pack/rootfs/lib/x86_64-linux-gnu/ 2>/dev/null || true
+            echo "::notice::x86_64 glibc libs: $(find pack/rootfs -name 'libc.so.6' | tr '\n' ' ')"
+            file pack/rootfs/usr/lib/x86_64-linux-gnu/libc.so.6 2>/dev/null || true
+          else
+            echo "::error::no x86_64 libc.so.6 obtained from Ubuntu debs"
+          fi
           WINE=$(find pack/rootfs -type f \( -name wine -o -name wine64 -o -name wine-stable \) -print 2>/dev/null | head -1)
           if [ -n "$WINE" ]; then
             echo "::notice::wine ELF: $WINE -> $(file -b "$WINE" | cut -c1-80)"
