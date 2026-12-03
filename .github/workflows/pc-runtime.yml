@@ -203,7 +203,7 @@ jobs:
         run: |
           mkdir -p comps
           PID=54240888   # wow64 install channel (from Mobox install script)
-          for PKG in wine-9.3-vanilla-wow64.tar.xz glibc-prefix.tar.xz wined3d.tar.xz dxvk.tar.xz; do
+          for PKG in wine-9.3-vanilla-wow64.tar.xz glibc-prefix.tar.xz wined3d.tar.xz dxvk.tar.xz scripts.tar.xz; do
             OUT="comps/${PKG%.tar.xz}.tar.xz"
             curl -fsSL --max-time 900 "https://gitlab.com/api/v4/projects/$PID/repository/files/$PKG/raw?ref=main" -o "$OUT" \
               && echo "::notice::downloaded $(file -b "$OUT" | cut -c1-50) $(du -h "$OUT" | cut -f1) [$PKG]" \
@@ -238,6 +238,10 @@ jobs:
             echo "=== rootfs lib dirs ==="
             find pack/rootfs -maxdepth 3 -type d -name "*linux-gnu*" 2>/dev/null | head -10
             find pack/rootfs/lib pack/rootfs/lib64 pack/rootfs/usr/lib -maxdepth 1 -type d 2>/dev/null | head -15
+            echo "=== scripts package ==="
+            find pack/rootfs/opt -maxdepth 3 -type d 2>/dev/null | head -20
+            echo "=== mobox launcher invocation ==="
+            grep -anE "BOX64|LD_LIBRARY|WINEPREFIX|wine " pack/rootfs/opt/scripts/mobox 2>/dev/null | head -50
           } > fullpack-inspect.txt
           gh api --method PUT "repos/${{ github.repository }}/contents/pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
             -f message="ci: fullpack inspect dump [skip ci]" \
