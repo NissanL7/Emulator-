@@ -93,8 +93,8 @@ fun ControllersScreen(
     }
 
     // Capture-mode: hardware buttons arrive via MainActivity -> GlobalKeyInput.
+    val remaps = remember(remapsEncoded) { SettingsRepository.parseRemaps(remapsEncoded) }
     DisposableEffect(captureMode, selectedKey, remapsEncoded) {
-        val remaps = SettingsRepository.parseRemaps(remapsEncoded)
         GlobalKeyInput.setListener { code, pressed ->
             if (captureMode && pressed) {
                 val updated = remaps + (code to selectedKey)
