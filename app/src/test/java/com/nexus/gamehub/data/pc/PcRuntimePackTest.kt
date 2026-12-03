@@ -75,7 +75,12 @@ class PcRuntimePackTest {
     @Test
     fun `missing requirements are explicit`() {
         val none = PcRuntimePack.Components(null, null, null, null, null, "none")
-        assertTrue(none.missingRequirements().first().contains("recognized runtime layout"))
+        val reqs = none.missingRequirements()
+        assertTrue(reqs.any { it.contains("box64") })
+        assertTrue(reqs.any { it.contains("proot") })
+        assertTrue(reqs.any { it.contains("rootfs") })
+        assertTrue(reqs.any { it.contains("wine") })
+        assertTrue(reqs.any { it.contains("linker") })
 
         val direct = PcRuntimePack.Components(null, null, "wine", null, null, "direct")
         assertTrue(direct.missingRequirements().any { it.contains("box64") })
