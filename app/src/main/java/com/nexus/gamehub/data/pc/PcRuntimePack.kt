@@ -40,7 +40,14 @@ object PcRuntimePack {
                     if (winePath == null) missing += "wine launcher inside the rootfs"
                     if (guestLoaderPath == null) missing += "guest dynamic linker (ld-linux*.so)"
                 }
-                else -> missing += "any recognized runtime layout (see PC Runtime guide)"
+                else -> {
+                    if (prootPath == null) missing += "proot binary (GPL-2.0, bionic-native)"
+                    if (box64Path == null) missing += "box64 binary (MIT, bionic-native)"
+                    if (winePath == null) missing += "wine launcher"
+                    if (rootfsPath == null) missing += "glibc rootfs directory"
+                    if (guestLoaderPath == null) missing += "guest dynamic linker (ld-linux*.so)"
+                    if (missing.isEmpty()) missing += "a recognized runtime layout (see PC Runtime guide)"
+                }
             }
             return missing
         }

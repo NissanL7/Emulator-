@@ -47,17 +47,24 @@ class PcRuntimePackTest {
         try {
             File(tmp, "usr/bin").mkdirs()
             File(tmp, "usr/bin/proot").writeText("ELF-proot")
-            File(tmp, "usr/bin/wine").writeText("ELF-wine")
-            // rootfs with guest loader
             File(tmp, "rootfs/usr/lib").mkdirs()
+            File(tmp, "rootfs/usr/bin").mkdirs()
             File(tmp, "rootfs/usr/bin/wine").writeText("ELF-wine")
-            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ELF-loader")
 
+            // Without the guest loader, auto-detection cannot pick the proot strategy.
             val incomplete = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("none", incomplete.strategy)
             assertFalse(incomplete.isLaunchable)
+            assertTrue(incomplete.missingRequirements().any { it.contains("linker") })
 
-            val c = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("proot", null, emptyMap()))
+            // An explicit override forces the strategy even when a piece is missing.
+            val forced = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("proot", null, emptyMap()))
+            assertEquals("proot", forced.strategy)
+
+            // With the loader present, auto-detection resolves the proot strategy on its own.
+            File(tmp, "rootfs/lib").mkdirs()
+            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ELF-loader")
+            val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             assertTrue(c.isLaunchable)
         } finally {
