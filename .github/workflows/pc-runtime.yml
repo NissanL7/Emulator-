@@ -232,7 +232,11 @@ jobs:
             D="extracted/$(basename "$T" .tar.xz)"; mkdir -p "$D"
             if tar xf "$T" -C "$D" 2>/dev/null; then OK=$((OK+1)); else echo "::warning::extract failed: $T"; fi
             if [ -d "$D/glibc" ]; then
-              cp -aL "$D/glibc/." pack/rootfs/
+              # Broken symlinks (dangling dev targets) would abort cp -aL mid-merge under
+              # bash -e; prune them, then dereference with tolerance.
+              find "$D/glibc" -xtype l -delete 2>/dev/null || true
+              cp -aL "$D/glibc/." pack/rootfs/ 2>/dev/null \
+                || echo "::warning::merge issues in $T (some broken symlinks skipped)"
             else
               echo "::warning::no glibc/ tree in $T; top: $(find "$D" -maxdepth 2 | head -6 | tr '\n' ' ' | cut -c1-240)"
             fi
