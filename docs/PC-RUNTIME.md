@@ -1,0 +1,70 @@
+# PC Runtime Pack (Experimental)
+
+Nexus can import Windows `.exe` files from day one, but **executing** them on Android requires a
+translation stack that Nexus legally cannot bundle. This document describes the user-supplied
+**runtime pack** that enables the (experimental) execution pipeline — the same architecture the
+established Termux-class setups use, and the same reason it works without root.
+
+## What the pack contains
+
+| Component | Role | License | Source |
+|---|---|---|---|
+| **Box64** (bionic, arm64) | Translates x86-64 Linux binaries to ARM64 | MIT | github.com/ptitSeb/box64 |
+| **Wine** (x86-64 build) | Windows API layer | LGPL-2.1 | winehq.org / your build |
+| **glibc rootfs** | Linux userland the guest binaries link against | varies (typically Ubuntu fs) | your chosen distro base |
+| **proot** (bionic, arm64, *optional*) | Guest linker isolation / path binding without root | GPL-2.0 | github.com/proot-me/proot |
+
+Nexus ships none of these (licensing + 500 MB+ size). You assemble the pack; Nexus validates,
+extracts and drives it.
+
+## Required ZIP layout
+
+```
+runtime-pack.zip
+├── box64                      # bionic-native arm64 ELF (any of: /, bin/, usr/bin/, usr/local/bin/)
+├── wine/                      # or rootfs/usr/bin/wine
+│   └── bin/wine
+├── rootfs/                    # optional but recommended
+│   ├── usr/lib/…              # glibc libraries
+│   └── lib/ld-linux-aarch64.so.1
+├── proot                      # optional, bionic-native arm64 ELF
+└── launch.json                # optional overrides (see below)
+```
+
+`launch.json` (optional):
+
+```json
+{
+  "strategy": "proot",
+  "guestWine": "/usr/bin/wine-stable",
+  "WINEDEBUG": "all"
+}
+```
+
+- `strategy: "direct"` — host box64 runs the x86-64 wine binary directly (default when box64+wine exist).
+- `strategy: "proot"` — session runs inside the rootfs via proot with the guest's own dynamic
+  linker; the `.exe`'s folder is bound at `/nexusrom` automatically.
+
+## How Nexus runs it (no root, ever)
+
+1. Every binary involved is either **inside the app-private pack directory** or executed by
+   bionic directly. Android never needs to execute foreign-ABI binaries itself.
+2. The session plan (argv + environment: `WINEPREFIX`, `BOX64_LD_LIBRARY_PATH`, `HOME`, `PATH`)
+   is built by `PcRuntimePack.buildLaunchPlan` and shown verbatim on the console screen.
+3. Real stdout/stderr of the runtime process streams into the console (800-line cap), with a
+   stop button and the true exit code.
+
+## Honest status
+
+- The **pipeline is implemented and unit-tested** (pack validation, ELF ABI checks, argv/env
+  construction, Zip-Slip guards, caps).
+- **End-to-end success depends on your pack** and is **not yet verified on physical hardware**
+  (Phase 7 acceptance step). Expect iteration on the pack side; the console screen exists
+  precisely to make that debugging transparent.
+- Where to get help building components: Box64's README documents Android builds; Wine needs a
+  mingw/glibc cross or native build; Ubuntu rootfs tarballs can be repacked from a distro base.
+
+## Size caps
+
+Per file 768 MB · per pack 4 GB · extraction streams to app-private storage with Zip-Slip
+protection. Removing the pack also clears the Wine prefix.

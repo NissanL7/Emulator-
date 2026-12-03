@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -48,8 +50,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nexus.gamehub.di.AppContainer
+import com.nexus.gamehub.ui.Routes
 import com.nexus.gamehub.ui.components.CardSurface
 import com.nexus.gamehub.ui.components.InfoRow
+import com.nexus.gamehub.ui.components.StatusChip
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.launch
 
@@ -58,6 +62,7 @@ import kotlinx.coroutines.launch
 fun PCCompatScreen(
     container: AppContainer,
     onOpenDrawer: () -> Unit,
+    onNavigate: (String) -> Unit = {},
 ) {
     val profilesEncoded by container.settings.pcProfiles.collectAsState()
     val clipboard = LocalClipboardManager.current
@@ -66,6 +71,30 @@ fun PCCompatScreen(
 
     var showAdd by remember { mutableStateOf(false) }
     val profile = remember { container.deviceProfile }
+
+    // ---- Experimental runtime pack state ----
+    var packVersion by remember { mutableStateOf(0) }
+    val packComponents = remember(packVersion) { container.pcRuntimeInstaller.installed() }
+    val packStats = remember(packVersion) { container.pcRuntimeInstaller.packStats() }
+    var packStatusText by remember { mutableStateOf("") }
+    var installingPack by remember { mutableStateOf(false) }
+    val pcGames by container.gameRepository.observeAll().collectAsState(initial = emptyList())
+
+    val packPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            installingPack = true
+            packStatusText = "Extracting runtime pack…"
+            scope.launch {
+                val result = container.pcRuntimeInstaller.installFromUri(uri)
+                packStatusText = when {
+                    result.success -> "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB. Strategy: ${result.components.strategy}."
+                    else -> result.error ?: "Install failed."
+                }
+                installingPack = false
+                packVersion++
+            }
+        }
+    }
 
     val profiles = remember(profilesEncoded) {
         profilesEncoded.split("\n").filter { it.isNotBlank() }.mapNotNull { line ->
@@ -121,6 +150,97 @@ fun PCCompatScreen(
                     InfoRow("Android", "API ${profile.androidVersion}")
                     InfoRow("Vulkan", if (profile.vulkan) "available" else "not available")
                     InfoRow("Display", "${profile.screenWidth}×${profile.screenHeight} @ %.0f Hz".format(profile.refreshHz))
+                }
+            }
+
+            item {
+                CardSurface {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Computer, null, tint = NexusColors.Violet)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Experimental runtime pack", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        StatusChip("EXPERIMENTAL")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (packComponents.strategy == "none") {
+                        Text(
+                            "No runtime pack installed. To actually run Windows programs, supply a " +
+                                "ZIP pack containing Android(bionic) arm64 builds of Box64 (MIT) and " +
+                                "Wine (LGPL), optionally a glibc rootfs and proot (GPL-2.0) — see " +
+                                "docs/PC-RUNTIME.md for the exact layout. Nexus never bundles these " +
+                                "components for licensing and size reasons.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        InfoRow("Strategy", packComponents.strategy)
+                        InfoRow("Box64", packComponents.box64Path ?: "not found")
+                        InfoRow("Wine", packComponents.winePath ?: "not found")
+                        InfoRow("Proot", packComponents.prootPath ?: "not found")
+                        InfoRow("Rootfs", packComponents.rootfsPath ?: "not found")
+                        InfoRow("Guest loader", packComponents.guestLoaderPath ?: "not found")
+                        packStats?.let { (bytes, files) ->
+                            InfoRow("Pack size", "${bytes / (1024 * 1024)} MB in $files files")
+                        }
+                        if (!packComponents.isLaunchable) {
+                            Text(
+                                "Missing: ${packComponents.missingRequirements().joinToString("; ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexusColors.Amber,
+                            )
+                        }
+                    }
+                    packStatusText.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = if (installingPack) NexusColors.Blue else NexusColors.Green)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { packPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                            enabled = !installingPack,
+                        ) { Text(if (packComponents.strategy == "none") "Import pack (ZIP)" else "Replace pack") }
+                        if (packComponents.strategy != "none") {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        container.pcRuntimeInstaller.remove()
+                                        packStatusText = "Runtime pack removed."
+                                        packVersion++
+                                    }
+                                },
+                                enabled = !installingPack,
+                            ) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+
+            if (pcGames.any { it.platformId == "pc" }) {
+                item {
+                    CardSurface {
+                        Text("Windows programs in your library", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        val launchable = packComponents.isLaunchable
+                        pcGames.filter { it.platformId == "pc" }.forEach { game ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(game.title, modifier = Modifier.weight(1f), maxLines = 1)
+                                Button(
+                                    onClick = { onNavigate(Routes.pcConsole(game.id)) },
+                                    enabled = launchable,
+                                ) {
+                                    Text(if (launchable) "Run (experimental)" else "Pack required")
+                                }
+                            }
+                        }
+                        if (!launchable) {
+                            Text(
+                                "Running is disabled until a valid runtime pack is installed above.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
 

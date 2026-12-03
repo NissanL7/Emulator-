@@ -169,6 +169,9 @@ fun GameDetailScreen(
 
             item {
                 val playable = GameRepository.isPlayableNow(g.coreStatus)
+                val pcComponents = remember(g.id) {
+                    if (g.platformId == "pc") container.pcRuntimeInstaller.installed() else null
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { onNavigate(Routes.run(g.id)) },
@@ -180,6 +183,16 @@ fun GameDetailScreen(
                         Text(if (playable) "Play" else "Core not available")
                     }
                     if (g.platformId == "pc") {
+                        val pcReady = pcComponents?.isLaunchable == true
+                        Button(
+                            onClick = { onNavigate(Routes.pcConsole(g.id)) },
+                            enabled = pcReady,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.Computer, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (pcReady) "Run (experimental PC runtime)" else "PC runtime pack required")
+                        }
                         FilledTonalButton(onClick = { onNavigate(Routes.PC) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.Computer, contentDescription = null, Modifier.height(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -311,10 +324,10 @@ private fun StatusBanner(game: GameEntity) {
                 Icon(Icons.Filled.Warning, null, tint = NexusColors.Amber)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "Windows program (.exe): imported into your library and stored for the " +
-                        "experimental PC Compatibility module. Nexus cannot execute Windows " +
-                        "software directly yet — use the assessment button below to see what " +
-                        "this device can realistically run.",
+                    "Windows program (.exe). Import, storage and integrity checks work; execution " +
+                        "uses the experimental PC runtime (Box64 + Wine from a user-supplied pack) " +
+                        "and is pending on-device verification. Install a runtime pack on the PC " +
+                        "Compatibility screen to enable the run button.",
                     style = MaterialTheme.typography.bodySmall,
                     color = NexusColors.Amber,
                 )

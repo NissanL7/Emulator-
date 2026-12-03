@@ -23,9 +23,13 @@
 - [ ] First verified device tests for gambatte (GB) end-to-end
 - [ ] Compatibility reporting per system on actual hardware
 
-## Phase 4 — PC compatibility
-- [ ] Proot/Box64 evaluation harness (separate addon, never bundled)
-- [ ] Verified game reports on real arm64 hardware
+## Phase 4 — PC compatibility 🔶 (pipeline implemented, on-device verification pending)
+- [x] `.exe` import: MZ magic, streaming storage (512 MB), duplicate/CRC checks
+- [x] Runtime-pack pipeline: validation + ELF ABI checks + Zip-Slip-guarded extraction (unit-tested)
+- [x] Launch plans: `direct` (Box64+Wine) and `proot` (rootfs + guest linker) strategies
+- [x] No-root session runner + live console (argv/env verbatim, real output, stop, exit codes)
+- [x] Optional CI builders for Box64 (MIT) / proot (GPL-2.0) arm64 artifacts
+- [ ] Verify end-to-end on real arm64 hardware with a community pack (requires physical device)
 - [ ] DXVK/VKD3D requirement matrix per device profile
 
 ## Phase 5 — Gaming services

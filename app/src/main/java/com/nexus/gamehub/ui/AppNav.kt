@@ -84,6 +84,7 @@ object Routes {
     const val CONTROLLERS = "controllers"
     const val PERFORMANCE = "performance"
     const val PC = "pc"
+    const val PC_CONSOLE = "pcconsole/{id}"
     const val REMOTE = "remote"
     const val PLATFORMS = "platforms"
     const val ANDROID_GAMES = "android"
@@ -93,6 +94,7 @@ object Routes {
     fun game(id: Long) = "game/$id"
     fun run(id: Long) = "run/$id"
     fun gameSettings(id: Long) = "gamesettings/$id"
+    fun pcConsole(id: Long) = "pcconsole/$id"
 }
 
 private data class NavItem(val route: String, val label: String, val icon: ImageVector)
@@ -233,7 +235,11 @@ fun AppRoot(container: AppContainer) {
                     PerformanceScreen(container, openDrawer)
                 }
                 composable(Routes.PC) {
-                    PCCompatScreen(container, openDrawer)
+                    PCCompatScreen(container, openDrawer, navigate)
+                }
+                composable(Routes.PC_CONSOLE) { entry ->
+                    val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
+                    com.nexus.gamehub.ui.pc.PCConsoleScreen(container, id) { nav.popBackStack() }
                 }
                 composable(Routes.REMOTE) {
                     RemoteScreen(container, openDrawer)

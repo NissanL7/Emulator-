@@ -33,6 +33,9 @@ fun LicensesScreen(onBack: () -> Unit) {
         "DocumentFile" to "Apache License 2.0 — Google",
         "libretro cores (optional, user-supplied addons)" to "Respective upstream licenses (GPL-family and custom); not distributed with Nexus",
         "Moonlight (external client)" to "GPLv3 — Moonlight Stream Project (external app, not bundled)",
+        "Box64 (user-supplied runtime pack component)" to "MIT — Copyright (c) 2020 ptitSeb (github.com/ptitSeb/box64); never bundled with Nexus",
+        "Wine (user-supplied runtime pack component)" to "LGPL-2.1 — WineHQ; never bundled with Nexus",
+        "proot (user-supplied runtime pack component)" to "GPL-2.0 — proot-me/proot; never bundled with Nexus",
         "gambatte / nestopia / snes9x / mGBA / PPSSPP / melonDS (optional addons)" to "Upstream licenses apply — see each project",
     )
 

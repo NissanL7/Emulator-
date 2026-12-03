@@ -45,3 +45,4 @@ Requirements: JDK 17, Android SDK 34 (Android Studio Hedgehog+ recommended).
 - [docs/ROADMAP.md](docs/ROADMAP.md) — phase status
 - [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) — what works / experimental / unsupported
 - [docs/FEASIBILITY.md](docs/FEASIBILITY.md) — environment, licensing and hardware assessment
+- [docs/PC-RUNTIME.md](docs/PC-RUNTIME.md) — experimental Windows-execution pipeline: user runtime packs (Box64/Wine/proot), layout, caps, honest status

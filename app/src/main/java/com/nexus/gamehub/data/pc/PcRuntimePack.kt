@@ -1,0 +1,262 @@
+package com.nexus.gamehub.data.pc
+
+import java.io.File
+
+/**
+ * PC runtime execution pipeline (EXPERIMENTAL, Phase 4).
+ *
+ * Windows software on Android needs a translation stack: a bionic-native x86->ARM translator
+ * (Box64, MIT) plus Wine (LGPL) and a glibc rootfs, optionally driven through proot (GPL-2.0)
+ * when guest linker isolation is needed. Nexus never bundles GPL/LGPL components or a rootfs —
+ * they come from a user-supplied runtime pack (ZIP imported via SAF), exactly like the
+ * established Termux-class setups. This file holds the pure, unit-tested logic: pack layout
+ * validation, ELF ABI checks, command and environment assembly.
+ */
+object PcRuntimePack {
+
+    // ------------------------------------------------------------------ model
+
+    data class Components(
+        val prootPath: String?,        // bionic-native (host) proot binary, optional
+        val box64Path: String?,        // bionic-native (host) box64 binary
+        val winePath: String?,         // wine launcher (host path or guest path used via proot)
+        val rootfsPath: String?,       // glibc rootfs directory, optional but recommended
+        val guestLoaderPath: String?,  // guest ld-linux*.so, when the pack declares proot strategy
+        val strategy: String,          // "direct" | "proot" | "none"
+    ) {
+        val isLaunchable: Boolean
+            get() = strategy == "direct" || strategy == "proot"
+
+        fun missingRequirements(): List<String> {
+            val missing = mutableListOf<String>()
+            when (strategy) {
+                "direct" -> {
+                    if (box64Path == null) missing += "box64 binary (MIT, bionic-native)"
+                    if (winePath == null) missing += "wine launcher"
+                }
+                "proot" -> {
+                    if (prootPath == null) missing += "proot binary (GPL-2.0, bionic-native)"
+                    if (rootfsPath == null) missing += "glibc rootfs directory"
+                    if (winePath == null) missing += "wine launcher inside the rootfs"
+                    if (guestLoaderPath == null) missing += "guest dynamic linker (ld-linux*.so)"
+                }
+                else -> missing += "any recognized runtime layout (see PC Runtime guide)"
+            }
+            return missing
+        }
+    }
+
+    data class PackMeta(
+        val strategyOverride: String?,          // from launch.json
+        val guestWineOverride: String?,         // from launch.json
+        val extraEnv: Map<String, String>,      // from launch.json
+    )
+
+    // ------------------------------------------------------------- ELF header
+
+    /** e_machine values (ELF header offset 18, little-endian). */
+    const val EM_AARCH64: Int = 183
+    const val EM_X86_64: Int = 62
+
+    enum class ElfArch { AARCH64, X86_64, UNKNOWN }
+
+    /** Reads the machine type from the first bytes of an ELF binary. */
+    fun elfArch(header: ByteArray): ElfArch {
+        if (header.size < 20) return ElfArch.UNKNOWN
+        if (header[0] != 0x7F.toByte() || header[1] != 'E'.code.toByte() ||
+            header[2] != 'L'.code.toByte() || header[3] != 'F'.code.toByte()
+        ) {
+            return ElfArch.UNKNOWN
+        }
+        val machine = (header[18].toInt() and 0xFF) or ((header[19].toInt() and 0xFF) shl 8)
+        return when (machine) {
+            EM_AARCH64 -> ElfArch.AARCH64
+            EM_X86_64 -> ElfArch.X86_64
+            else -> ElfArch.UNKNOWN
+        }
+    }
+
+    // ------------------------------------------------------------- validation
+
+    /**
+     * Locates components inside an extracted pack directory. Recognized layouts:
+     *  - host binaries at pack root or under bin/ / usr/bin/ / usr/local/bin/
+     *  - rootfs = a directory that contains usr/lib
+     *  - wine   = usr/bin/wine, wine/bin/wine or bin/wine (first found)
+     *  - launch.json may override strategy and guest wine path
+     */
+    fun validate(packRoot: String, meta: PackMeta = PackMeta(null, null, emptyMap())): Components {
+        val root = packRoot.trimEnd('/')
+        if (root.isEmpty()) return Components(null, null, null, null, null, "none")
+
+        val binCandidates = listOf(
+            "$root/box64", "$root/bin/box64", "$root/usr/bin/box64", "$root/usr/local/bin/box64",
+        )
+        val prootCandidates = listOf(
+            "$root/proot", "$root/bin/proot", "$root/usr/bin/proot", "$root/usr/local/bin/proot",
+        )
+        val wineCandidates = listOf(
+            "$root/usr/bin/wine", "$root/wine/bin/wine", "$root/bin/wine", "$root/usr/bin/wine64",
+        )
+
+        val box64 = binCandidates.firstOrNull { isUsableFile(it) }
+        val proot = prootCandidates.firstOrNull { isUsableFile(it) }
+        val rootfs = findRootfs(root)
+        val wine = wineCandidates.firstOrNull { isUsableFile(it) }
+            ?: rootfs?.let { rs ->
+                listOf("$rs/usr/bin/wine", "$rs/wine/bin/wine", "$rs/usr/bin/wine64")
+                    .firstOrNull { isUsableFile(it) }
+            }
+        val guestLoader = rootfs?.let { rs ->
+            listOf(
+                "$rs/lib/ld-linux-aarch64.so.1",
+                "$rs/lib64/ld-linux-x86-64.so.2",
+                "$rs/lib/ld-linux-x86-64.so.2",
+            ).firstOrNull { isUsableFile(it) }
+        }
+
+        val strategy = when (meta.strategyOverride) {
+            "direct", "proot" -> meta.strategyOverride
+            else -> when {
+                box64 != null && wine != null -> "direct"
+                proot != null && rootfs != null && wine != null && guestLoader != null -> "proot"
+                else -> "none"
+            }
+        }
+        val effectiveWine = if (meta.guestWineOverride != null && strategy == "proot") {
+            meta.guestWineOverride
+        } else {
+            wine
+        }
+        return Components(proot, box64, effectiveWine, rootfs, guestLoader, strategy)
+    }
+
+    private fun isUsableFile(path: String): Boolean = runCatching {
+        val f = File(path)
+        f.isFile && f.length() > 0 && f.canRead()
+    }.getOrDefault(false)
+
+    /** A rootfs is a directory holding usr/lib (glibc layout). Deepest match wins. */
+    private fun findRootfs(root: String): String? {
+        val candidates = listOf(root, "$root/rootfs", "$root/fs", "$root/ubuntu")
+            .filter { File("$it/usr/lib").isDirectory }
+        return candidates.lastOrNull()
+    }
+
+    /** Parses the optional launch.json from the pack root (strategy / guest wine / extra env). */
+    fun parseLaunchJson(json: String?): PackMeta {
+        if (json.isNullOrBlank()) return PackMeta(null, null, emptyMap())
+        return runCatching {
+            val strategy = Regex("\"strategy\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.getOrNull(1)
+            val guestWine = Regex("\"guestWine\"\\s*:\\s*\"([^\"]+)\"").find(json)?.groupValues?.getOrNull(1)
+            val envPairs = Regex("\"([A-Za-z_][A-Za-z0-9_]*)\"\\s*:\\s*\"([^\"]*)\"")
+                .findAll(json)
+                .mapNotNull { m ->
+                    val key = m.groupValues[1]
+                    if (key == "strategy" || key == "guestWine") null else key to m.groupValues[2]
+                }
+                .toMap()
+            PackMeta(strategy, guestWine, envPairs)
+        }.getOrDefault(PackMeta(null, null, emptyMap()))
+    }
+
+    // ------------------------------------------------------- command assembly
+
+    data class LaunchPlan(
+        val command: List<String>,
+        val environment: Map<String, String>,
+        val strategy: String,
+        val warnings: List<String>,
+    )
+
+    /**
+     * Builds the exact argv + environment for launching [exePath]. Pure function — covered by
+     * unit tests. The exe's parent directory is always bound/made visible to the session.
+     */
+    fun buildLaunchPlan(
+        components: Components,
+        exePath: String,
+        winePrefixDir: String,
+        extraEnv: Map<String, String> = emptyMap(),
+    ): LaunchPlan {
+        val warnings = mutableListOf<String>()
+        val exe = File(exePath)
+        if (!exe.isFile) {
+            return LaunchPlan(emptyList(), emptyMap(), "none", listOf("Executable not found: $exePath"))
+        }
+        if (elfArch(readHeader(exe)) == ElfArch.UNKNOWN && exe.extension.lowercase() != "exe") {
+            warnings += "File does not look like a Windows PE (no .exe extension) - Box64/Wine may still be able to run it."
+        }
+
+        val env = mutableMapOf(
+            "WINEPREFIX" to winePrefixDir,
+            "WINEDEBUG" to "-all",
+            "BOX64_LOG" to "0",
+            "HOME" to winePrefixDir,
+            "TMPDIR" to winePrefixDir,
+        )
+        components.rootfsPath?.let {
+            env["BOX64_LD_LIBRARY_PATH"] = "$it/usr/lib/aarch64-linux-gnu:$it/usr/lib:$it/lib/aarch64-linux-gnu:$it/lib"
+        }
+        env.putAll(extraEnv)
+
+        return when (components.strategy) {
+            "direct" -> {
+                val cmd = mutableListOf(components.box64Path ?: "box64", components.winePath ?: "wine", exePath)
+                components.rootfsPath?.let { env["PATH"] = "$it/usr/bin:$it/bin:/system/bin" }
+                LaunchPlan(cmd, env, "direct", warnings)
+            }
+            "proot" -> {
+                val exeDir = exe.parent ?: "/"
+                env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+                val cmd = listOf(
+                    components.prootPath ?: "proot",
+                    "-0",
+                    "-R", components.rootfsPath ?: "/",
+                    "-b", exeDir, "/nexusrom",
+                    "--kill-on-exit",
+                    components.guestLoaderPath ?: "/lib/ld-linux-aarch64.so.1",
+                    components.winePath ?: "/usr/bin/wine",
+                    "/nexusrom/" + exe.name,
+                )
+                LaunchPlan(cmd, env, "proot", warnings)
+            }
+            else -> {
+                warnings += components.missingRequirements().joinToString("; ")
+                LaunchPlan(emptyList(), emptyMap(), "none", warnings)
+            }
+        }
+    }
+
+    private fun readHeader(file: File): ByteArray = runCatching {
+        file.inputStream().use { inp ->
+            val buf = ByteArray(20)
+            var n = 0
+            while (n < buf.size) {
+                val r = inp.read(buf, n, buf.size - n)
+                if (r < 0) break
+                n += r
+            }
+            buf.copyOf(n)
+        }
+    }.getOrDefault(ByteArray(0))
+
+    // ------------------------------------------------------------ zip safety
+
+    /** Guards against Zip Slip: rejects absolute paths, parent traversal and empty names. */
+    fun isSafeZipEntryName(name: String): Boolean {
+        if (name.isBlank()) return false
+        if (name.startsWith("/")) return false
+        if (name.any { it.code == 0 }) return false
+        var depth = 0
+        for (part in name.split('/')) {
+            when (part) {
+                "", "." -> {}
+                ".." -> depth--
+                else -> depth++
+            }
+            if (depth < 0) return false
+        }
+        return depth > 0
+    }
+}

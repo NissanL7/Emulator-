@@ -26,4 +26,10 @@ class AppContainer(app: Application) {
     val installedGames: InstalledGames by lazy { InstalledGames(app) }
     val remoteIntegrations: RemoteIntegrations by lazy { RemoteIntegrations(app) }
     val coreRegistry: CoreRegistry = CoreRegistry
+    val pcRuntimeInstaller: com.nexus.gamehub.data.pc.PcRuntimeInstaller by lazy {
+        com.nexus.gamehub.data.pc.PcRuntimeInstaller(app)
+    }
+    val pcSessionLauncher: com.nexus.gamehub.data.pc.PcSessionLauncher by lazy {
+        com.nexus.gamehub.data.pc.PcSessionLauncher(app)
+    }
 }

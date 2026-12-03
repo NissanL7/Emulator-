@@ -72,16 +72,26 @@ this form. The catalog labels them **UNSUPPORTED** instead of advertising fake c
 
 ## 2. PC-game compatibility layer
 
-Wine / Box64 / DXVK cannot be shipped by this project:
+Wine / Box64 / DXVK **cannot be bundled** by this project (licensing: Wine LGPL + proot GPL +
+rootfs provenance; size: hundreds of MB). They are supplied by the user as a runtime pack.
 
-1. No legally distributable, verified Android/arm64 builds can be vendored from here.
-2. Vendoring a full glibc/proot stack would bloat and destabilize the app.
+**Delivered (experimental, Phase 4 pipeline):**
 
-**Delivered instead (honest scope):** an *experimental assessment module* — real device
-capability report (ABI, RAM, Vulkan, tier), per-game compatibility profiles, and documented
-requirements/limitations. It does **not** fake execution. Path to full support (documented in
-ROADMAP Phase 4): user-provided Box64/Wine rootfs executed through a proot-style runtime —
-separate addon, never bundled.
+1. **Import** — MZ-magic detection, streaming storage up to 512 MB.
+2. **Assessment** — real device capability report vs Box64/Wine/DXVK requirements.
+3. **Execution pipeline** — `PcRuntimePack` (pure, unit-tested): pack layout validation with
+   ELF-header ABI checks, Zip-Slip-guarded streaming extraction (768 MB/file, 4 GB/pack caps),
+   launch-plan assembly for `direct` (host Box64+Wine) and `proot` (rootfs + guest linker)
+   strategies, full environment construction (`WINEPREFIX`, `BOX64_LD_LIBRARY_PATH`, …).
+4. **Session runner** — no-root `ProcessBuilder` execution of the pack's bionic-native binaries,
+   real stdout/stderr streamed to a console screen with argv/env shown verbatim, stop control
+   and true exit codes.
+5. **Optional CI builders** — manual `pc-runtime.yml` workflow cross-compiles Box64 (MIT) and
+   proot (GPL-2.0) for arm64/bionic as artifacts for pack builders.
+
+**Honest status:** the pipeline is real and tested at the unit level; end-to-end success depends
+on the user's pack quality and is **not verified on physical hardware until Phase 7** — the UI
+labels the feature EXPERIMENTAL everywhere and lists precisely which pack components are missing.
 
 ---
 

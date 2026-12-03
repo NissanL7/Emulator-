@@ -16,7 +16,8 @@ Status as of Phase 2 completion. This report is mirrored inside the app
 | Performance dashboard | **WORKING** | Real CPU (via `/proc/stat` deltas), RAM, app PSS, battery %/temp/current, thermal status (API 29+), storage; FPS only during live sessions |
 | Save system | **WORKING** | 9 slots, serialized VM states, screenshots, import/export, backup/restore of the library DB |
 | Remote gaming | **WORKING (integration)** | Official clients: Moonlight (`com.limelight`), Steam Link (`com.valvesoftware.steamlink`), Xbox, GeForce NOW + real LAN latency diagnostics |
-| Windows `.exe` import | **WORKING (import + storage)** | MZ-magic detection, direct single-file import, **streaming to disk up to 512 MB** (ZIPs 128 MB), duplicate/CRC checks. Files land in the library as `Windows PC` with an honest banner: **execution is not possible yet** — they feed the experimental PC Compatibility module's assessment and profiles |
+| Windows `.exe` import | **WORKING (import + storage)** | MZ-magic detection, direct single-file import, **streaming to disk up to 512 MB** (ZIPs 128 MB), duplicate/CRC checks. Files land in the library as `Windows PC` |
+| Windows `.exe` execution | **EXPERIMENTAL (pipeline implemented)** | Runs via a **user-supplied runtime pack** (Box64 MIT + Wine LGPL + optional rootfs/proot — never bundled; see docs/PC-RUNTIME.md). Pack validation (ELF ABI checks), Zip-Slip-guarded extraction, launch-plan assembly and the no-root session runner are implemented and unit-tested; **end-to-end success depends on pack quality and is pending on-device verification (Phase 7)**. The console screen shows the real argv, env and process output |
 
 ## Experimental (architecture ready, requires user-supplied components)
 
@@ -24,7 +25,7 @@ Status as of Phase 2 completion. This report is mirrored inside the app
 |---|---|---|
 | GB / GBC / NES / SNES / MD / GBA via libretro | **EXPERIMENTAL** | Cores are GPL/custom-licensed; shipped only as user-supplied `.so` addons through the bridge (`-PnexusNative=true` build + core manager) |
 | PS1 | **PLANNED** | Needs user BIOS + high-end device; unverified on hardware |
-| PC games (Wine/Box64/DXVK) | **EXPERIMENTAL — import + assessment only** | `.exe` files import fine (streamed, MZ-detected) but no redistributable Android runtime can be bundled; the module gives real device feasibility reports + profiles, never fake execution |
+| PC games (Wine/Box64/DXVK) | **EXPERIMENTAL — pipeline implemented** | Components cannot be bundled (licensing/size); execution activates once the user installs a valid runtime pack. Assessment module + profiles work out of the box |
 
 ## Unsupported (clearly identified, no fake UI)
 
