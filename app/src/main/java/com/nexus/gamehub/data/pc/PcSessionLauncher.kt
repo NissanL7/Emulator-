@@ -83,11 +83,16 @@ class PcSessionLauncher(private val context: Context) {
             StartResult(Session(process, plan), null)
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
-            val hint = if (msg.contains("Permission denied") || msg.contains("error=13")) {
-                "Exec was blocked by the OS (W^X policy). This build targets SDK 28 to allow it — " +
-                    "if you see this, the installed app predates that change: update the APK."
-            } else {
-                "Verify the pack binaries are Android (bionic) arm64 builds."
+            val first = plan.command.firstOrNull()?.let { java.io.File(it) }
+            val hint = when {
+                (msg.contains("error=13") || msg.contains("Permission denied")) ->
+                    "Exec was blocked by the OS (W^X policy). This build targets SDK 28 to allow it — " +
+                        "if you see this, the installed app predates that change: update the APK."
+                (msg.contains("error=2") || msg.contains("No such file")) && first?.isFile == true ->
+                    "The binary exists but the OS cannot load its interpreter — a glibc-linked runtime " +
+                        "must be started through proot. Update the app and re-import the latest full pack."
+                else ->
+                    "Verify the pack binaries are Android (bionic) arm64 builds."
             }
             StartResult(null, "Failed to start the runtime: $msg. $hint")
         }

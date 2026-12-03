@@ -36,9 +36,11 @@ class PcRuntimeInstaller(private val context: Context) {
 
     suspend fun installFromUri(uri: Uri, onProgress: (Progress) -> Unit = {}): InstallResult =
         withContext(Dispatchers.IO) {
-            // Fresh install: clear previous pack first.
+            // Fresh install: clear previous pack first. The metadata marker is invalidated
+            // up-front so a partial extraction can never be reported as an installed pack.
             packDir.deleteRecursively()
             packDir.mkdirs()
+            metaFile.delete()
 
             var totalBytes = 0L
             var fileCount = 0
@@ -131,20 +133,26 @@ class PcRuntimeInstaller(private val context: Context) {
                 onProgress(Progress.Done(result))
                 result
             } catch (e: Exception) {
-                InstallResult(false, notLaunchable(), "Extraction failed: ${e.message ?: e.javaClass.simpleName}", totalBytes, fileCount)
+                val raw = e.message ?: e.javaClass.simpleName
+                val hint = if (raw.contains("literal/length") || raw.contains("CRC", true) || raw.contains("stored", true)) {
+                    "The ZIP data is corrupted — usually an interrupted download. Re-download the pack and import it again."
+                } else {
+                    "Check the file and try again."
+                }
+                InstallResult(false, notLaunchable(), "Extraction failed: $raw. $hint", totalBytes, fileCount)
             }
         }
 
-    fun installed(): PcRuntimePack.Components {
-        if (!packDir.isDirectory) return notLaunchable()
-        val meta = PcRuntimePack.parseLaunchJson(
-            File(packDir, "launch.json").takeIf { it.isFile }?.readText(),
-        )
-        return PcRuntimePack.validate(packDir.absolutePath, meta)
-    }
+        fun installed(): PcRuntimePack.Components {
+            if (!packDir.isDirectory || !metaFile.isFile) return notLaunchable()
+            val meta = PcRuntimePack.parseLaunchJson(
+                File(packDir, "launch.json").takeIf { it.isFile }?.readText(),
+            )
+            return PcRuntimePack.validate(packDir.absolutePath, meta)
+        }
 
-    fun packStats(): Pair<Long, Int>? {
-        if (!packDir.isDirectory) return null
+        fun packStats(): Pair<Long, Int>? {
+            if (!packDir.isDirectory || !metaFile.isFile) return null
         var bytes = 0L
         var count = 0
         packDir.walkBottomUp().forEach {

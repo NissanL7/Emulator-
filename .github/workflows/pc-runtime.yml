@@ -356,7 +356,7 @@ jobs:
           if [ ! -f pack/bin/box64 ]; then
             echo "::error::bin/box64 missing from assembled pack (artifact race?) — not uploading a broken pack"; exit 0
           fi
-          echo '{"strategy": "direct"}' > pack/launch.json
+          echo "{}" > pack/launch.json
           cat > pack/README-PACK-FULL.md <<'MD'
           # Nexus FULL runtime pack (EXPERIMENTAL)
 

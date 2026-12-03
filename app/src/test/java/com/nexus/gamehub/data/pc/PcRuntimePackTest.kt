@@ -197,6 +197,40 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `glibc-linked box64 forces proot with guest argv chain`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
+        try {
+            // Mobox-style pack: box64 linked against the rootfs glibc (interp marker present)
+            File(tmp, "rootfs/bin").mkdirs()
+            File(tmp, "rootfs/usr/lib").mkdirs()
+            File(tmp, "rootfs/bin/box64").writeBytes(elfHeader(183) + "ld-linux-aarch64.so.1".toByteArray())
+            File(tmp, "rootfs/usr/bin").mkdirs()
+            File(tmp, "rootfs/usr/bin/wine").writeBytes(elfHeader(62))
+            File(tmp, "rootfs/lib").mkdirs()
+            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeText("ELF-loader")
+            File(tmp, "usr/bin").mkdirs()
+            File(tmp, "usr/bin/proot").writeText("ELF-proot")
+
+            // Auto-detection must pick proot (direct exec of a glibc binary is impossible)
+            val c = PcRuntimePack.validate(tmp.absolutePath)
+            assertEquals("proot", c.strategy)
+            val plan = PcRuntimePack.buildLaunchPlan(c, exe.absolutePath, "/prefix")
+            assertTrue(plan.command.contains("/lib/ld-linux-aarch64.so.1"))
+            assertTrue(plan.command.contains("/bin/box64"))
+            assertTrue(plan.command.contains("/usr/bin/wine"))
+            assertEquals("/nexusrom/" + exe.name, plan.command.last())
+
+            // A "direct" override must be ignored for a glibc-linked box64
+            val forced = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("direct", null, emptyMap()))
+            assertEquals("proot", forced.strategy)
+        } finally {
+            exe.delete()
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `zip slip guard`() {
         assertTrue(PcRuntimePack.isSafeZipEntryName("wine/bin/wine"))
         assertTrue(PcRuntimePack.isSafeZipEntryName("./a/b.txt"))

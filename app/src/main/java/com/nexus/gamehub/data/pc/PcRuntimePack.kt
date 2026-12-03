@@ -68,6 +68,26 @@ object PcRuntimePack {
     enum class ElfArch { AARCH64, X86_64, UNKNOWN }
 
     /** Reads the machine type from the first bytes of an ELF binary. */
+    /**
+     * Detects the C runtime a host-side binary is linked against by scanning its ELF
+     * headers for the interpreter string: glibc-linked binaries carry "ld-linux*" while
+     * bionic binaries reference "/system/bin/linker64". A glibc-linked box64 CANNOT be
+     * execed directly by Android (its interpreter path does not exist outside the rootfs)
+     * — it must run under proot, exactly how Mobox launches it.
+     */
+    fun isGlibcLinked(file: File): Boolean = runCatching {
+        val head = ByteArray(8192)
+        var read = 0
+        file.inputStream().use { ins ->
+            while (read < head.size) {
+                val r = ins.read(head, read, head.size - read)
+                if (r < 0) break
+                read += r
+            }
+        }
+        String(head, 0, read, Charsets.US_ASCII).contains("ld-linux")
+    }.getOrDefault(false)
+
     fun elfArch(header: ByteArray): ElfArch {
         if (header.size < 20) return ElfArch.UNKNOWN
         if (header[0] != 0x7F.toByte() || header[1] != 'E'.code.toByte() ||
@@ -106,9 +126,14 @@ object PcRuntimePack {
             "$root/usr/bin/wine", "$root/wine/bin/wine", "$root/bin/wine", "$root/usr/bin/wine64",
         )
 
-        val box64 = binCandidates.firstOrNull { isUsableFile(it) }
-        val proot = prootCandidates.firstOrNull { isUsableFile(it) }
         val rootfs = findRootfs(root)
+        val box64 = binCandidates.firstOrNull { isUsableFile(it) }
+            // Mobox-style packs keep box64 inside the rootfs (it runs under proot there)
+            ?: rootfs?.let { rs ->
+                listOf("$rs/bin/box64", "$rs/usr/bin/box64", "$rs/usr/local/bin/box64")
+                    .firstOrNull { isUsableFile(it) }
+            }
+        val proot = prootCandidates.firstOrNull { isUsableFile(it) }
         val wine = wineCandidates.firstOrNull { isUsableFile(it) }
             ?: rootfs?.let { rs ->
                 listOf("$rs/usr/bin/wine", "$rs/wine/bin/wine", "$rs/usr/bin/wine64")
@@ -135,11 +160,14 @@ object PcRuntimePack {
             // An explicit launch.json override is honored ONLY when its required binaries
             // actually exist — forcing "direct" with box64 missing produced unrunnable
             // layouts (ProcessBuilder executed the literal fallback "box64").
-            meta.strategyOverride == "direct" && box64 != null && wine != null -> "direct"
+            meta.strategyOverride == "direct" && box64 != null && wine != null && !isGlibcLinked(File(box64)) -> "direct"
             meta.strategyOverride == "proot" &&
                 proot != null && rootfs != null && wine != null && guestLoader != null -> "proot"
-            box64 != null && wine != null -> "direct"
-            proot != null && rootfs != null && wine != null && guestLoader != null -> "proot"
+            // A glibc-linked box64 (e.g. Mobox builds) cannot be execed directly by Android
+            // — its ELF interpreter lives inside the rootfs, so it must run under proot.
+            box64 != null && wine != null && !isGlibcLinked(File(box64)) -> "direct"
+            proot != null && rootfs != null && wine != null && guestLoader != null &&
+                (box64 == null || isGlibcLinked(File(box64))) -> "proot"
             else -> "none"
         }
         val effectiveWine = if (meta.guestWineOverride != null && strategy == "proot") {
@@ -256,16 +284,32 @@ object PcRuntimePack {
             "proot" -> {
                 val exeDir = exe.parent ?: "/"
                 env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-                val cmd = listOf(
+                val rootfsCanonical = File(components.rootfsPath ?: "/").canonicalPath.trimEnd('/')
+                fun guestPath(p: String?): String? {
+                    if (p == null) return null
+                    val c = File(p).canonicalPath
+                    return if (c.startsWith("$rootfsCanonical/")) "/" + c.substring(rootfsCanonical.length + 1) else null
+                }
+                // Chain (identical to how Mobox runs its stack): proot maps the rootfs,
+                // then the ROOTFS LOADER starts the (glibc-linked) box64, which translates
+                // the (x86-64) wine, which runs the exe. Loader-execution makes the
+                // glibc interpreter resolution work without root.
+                val loader = guestPath(components.guestLoaderPath)
+                    ?: components.guestLoaderPath
+                    ?: "/lib/ld-linux-aarch64.so.1"
+                val box64Guest = guestPath(components.box64Path)
+                val wineGuest = guestPath(components.winePath) ?: "/usr/bin/wine"
+                val cmd = mutableListOf(
                     components.prootPath ?: "proot",
                     "-0",
                     "-R", components.rootfsPath ?: "/",
-                    "-b", exeDir, "/nexusrom",
+                    "-b", "$exeDir:/nexusrom",
                     "--kill-on-exit",
-                    components.guestLoaderPath ?: "/lib/ld-linux-aarch64.so.1",
-                    components.winePath ?: "/usr/bin/wine",
-                    "/nexusrom/" + exe.name,
+                    loader,
                 )
+                box64Guest?.let { cmd.add(it) }
+                cmd.add(wineGuest)
+                cmd.add("/nexusrom/" + exe.name)
                 LaunchPlan(cmd, env, "proot", warnings)
             }
             else -> {
