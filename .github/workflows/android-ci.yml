@@ -72,8 +72,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk NexusGameHub-debug.apk
-          gh release view v0.1.0-debug --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create v0.1.0-debug \
+          if ! gh release view v0.1.0-debug --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # release missing (possibly a dangling tag left by an older race) — clean and recreate
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/v0.1.0-debug" 2>/dev/null || true
+            gh release create v0.1.0-debug \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "Nexus Game Hub — debug build" \
@@ -85,6 +87,7 @@ jobs:
           - Controllers, touchscreen layouts, performance dashboard, remote-play integrations
 
           Debug-signed: sideload by allowing 'Install unknown apps' for your browser or file manager."
+          fi
           gh release upload v0.1.0-debug NexusGameHub-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit v0.1.0-debug --repo "$GITHUB_REPOSITORY" --latest
 
