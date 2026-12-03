@@ -233,6 +233,11 @@ jobs:
             echo "=== extracted top (depth 3) ==="; find extracted -maxdepth 3 | head -100
             echo "=== rootfs top (depth 3) ==="; find pack/rootfs -maxdepth 3 | head -100
             echo "=== wine search ==="; find pack/rootfs extracted -iname '*wine*' -maxdepth 8 2>/dev/null | head -40
+            echo "=== glibc loader + libc locations ==="
+            find pack/rootfs -name "libc.so.6" -o -name "ld-linux*" -o -name "ld-*.so*" 2>/dev/null | head -15
+            echo "=== rootfs lib dirs ==="
+            find pack/rootfs -maxdepth 3 -type d -name "*linux-gnu*" 2>/dev/null | head -10
+            find pack/rootfs/lib pack/rootfs/lib64 pack/rootfs/usr/lib -maxdepth 1 -type d 2>/dev/null | head -15
           } > fullpack-inspect.txt
           gh api --method PUT "repos/${{ github.repository }}/contents/pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
             -f message="ci: fullpack inspect dump [skip ci]" \
