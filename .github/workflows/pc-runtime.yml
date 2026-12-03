@@ -220,7 +220,7 @@ jobs:
             D="extracted/$(basename "$T" .tar.xz)"; mkdir -p "$D"
             if tar xf "$T" -C "$D" 2>/dev/null; then OK=$((OK+1)); else echo "::warning::extract failed: $T"; fi
             if [ -d "$D/glibc" ]; then
-              cp -rA "$D/glibc/." pack/rootfs/
+              cp -a "$D/glibc/." pack/rootfs/
             else
               echo "::warning::no glibc/ tree in $T; top: $(find "$D" -maxdepth 2 | head -6 | tr '\n' ' ' | cut -c1-240)"
             fi
