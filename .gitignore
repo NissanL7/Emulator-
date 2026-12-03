@@ -11,3 +11,4 @@ captures/
 .cxx/
 *.apk.idsig
 !gradle/wrapper/gradle-wrapper.jar
+ci-log.txt
