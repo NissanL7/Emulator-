@@ -225,7 +225,16 @@ jobs:
               echo "::warning::no glibc/ tree in $T; top: $(find "$D" -maxdepth 2 | head -6 | tr '\n' ' ' | cut -c1-240)"
             fi
           done
-          echo "::notice::merged $OK packages; rootfs top: $(find pack/rootfs -maxdepth 2 | head -15 | tr '\n' ' ' | cut -c1-240)"
+          echo "::notice::merged $OK packages"
+          {
+            echo "=== downloaded ==="; ls -la comps
+            echo "=== extracted top (depth 3) ==="; find extracted -maxdepth 3 | head -100
+            echo "=== rootfs top (depth 3) ==="; find pack/rootfs -maxdepth 3 | head -100
+            echo "=== wine search ==="; find pack/rootfs extracted -iname '*wine*' -maxdepth 8 2>/dev/null | head -40
+          } > fullpack-inspect.txt
+          git config user.email "ci@nexus.local"; git config user.name "CI Logger"
+          git add fullpack-inspect.txt && git commit -m "ci: fullpack inspect dump [skip ci]" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}" || true
           WINE=$(find pack/rootfs -type f \( -name wine -o -name wine64 -o -name wine-stable \) -print 2>/dev/null | head -1)
           if [ -n "$WINE" ]; then
             echo "::notice::wine ELF: $WINE -> $(file -b "$WINE" | cut -c1-80)"
