@@ -216,10 +216,11 @@ class PcRuntimePackTest {
             val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             val plan = PcRuntimePack.buildLaunchPlan(c, exe.absolutePath, "/prefix")
-            assertTrue(plan.command.contains("/lib/ld-linux-aarch64.so.1"))
-            assertTrue(plan.command.contains("/bin/box64"))
-            assertTrue(plan.command.contains("/usr/bin/wine"))
+            // Mobox-native chain: box64 via the Termux glibc mirror path, no explicit loader
+            assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/bin/box64"))
+            assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
+            assertFalse(plan.command.contains("/lib/ld-linux-aarch64.so.1"))
 
             // A "direct" override must be ignored for a glibc-linked box64
             val forced = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("direct", null, emptyMap()))

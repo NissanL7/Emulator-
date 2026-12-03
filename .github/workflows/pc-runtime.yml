@@ -232,7 +232,7 @@ jobs:
             D="extracted/$(basename "$T" .tar.xz)"; mkdir -p "$D"
             if tar xf "$T" -C "$D" 2>/dev/null; then OK=$((OK+1)); else echo "::warning::extract failed: $T"; fi
             if [ -d "$D/glibc" ]; then
-              cp -a "$D/glibc/." pack/rootfs/
+              cp -aL "$D/glibc/." pack/rootfs/
             else
               echo "::warning::no glibc/ tree in $T; top: $(find "$D" -maxdepth 2 | head -6 | tr '\n' ' ' | cut -c1-240)"
             fi
@@ -244,7 +244,7 @@ jobs:
             BN=$(basename "$B" .tar.xz); D="extracted/boxpkg-$BN"; mkdir -p "$D"
             if tar xf "$B" -C "$D" 2>/dev/null; then
               echo "::notice::extracted inner bundle $BN ($(find "$D" -type f 2>/dev/null | wc -l) files)"
-              [ -d "$D/glibc" ] && cp -a "$D/glibc/." pack/rootfs/
+              [ -d "$D/glibc" ] && cp -aL "$D/glibc/." pack/rootfs/
             else
               echo "::warning::inner bundle extract failed: $B"
             fi
@@ -255,6 +255,9 @@ jobs:
             echo "=== extracted top (depth 3) ==="; find extracted -maxdepth 3 | head -100
             echo "=== rootfs top (depth 3) ==="; find pack/rootfs -maxdepth 3 | head -100
             echo "=== wine search ==="; find pack/rootfs extracted -iname '*wine*' -maxdepth 8 2>/dev/null | head -40
+            echo "=== glibc loader + libc locations (must be regular ELF files, not symlinks/text) ==="
+            ls -la pack/rootfs/lib/ld-linux-aarch64.so.1 pack/rootfs/lib/libc.so.6 2>/dev/null || true
+            file pack/rootfs/lib/ld-linux-aarch64.so.1 2>/dev/null || true
             echo "=== glibc loader + libc locations ==="
             find pack/rootfs -name "libc.so.6" -o -name "ld-linux*" -o -name "ld-*.so*" 2>/dev/null | head -15
             echo "=== rootfs lib dirs ==="
@@ -306,8 +309,8 @@ jobs:
           cd ..
           if find x86libs -name "libc.so.6" | grep -q .; then
             mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu pack/rootfs/lib/x86_64-linux-gnu
-            cp -a x86libs/ext/usr/lib/x86_64-linux-gnu/. pack/rootfs/usr/lib/x86_64-linux-gnu/ 2>/dev/null || true
-            cp -a x86libs/ext/lib/x86_64-linux-gnu/. pack/rootfs/lib/x86_64-linux-gnu/ 2>/dev/null || true
+            cp -aL x86libs/ext/usr/lib/x86_64-linux-gnu/. pack/rootfs/usr/lib/x86_64-linux-gnu/ 2>/dev/null || true
+            cp -aL x86libs/ext/lib/x86_64-linux-gnu/. pack/rootfs/lib/x86_64-linux-gnu/ 2>/dev/null || true
             echo "::notice::x86_64 glibc libs: $(find pack/rootfs -name 'libc.so.6' | tr '\n' ' ')"
             file pack/rootfs/usr/lib/x86_64-linux-gnu/libc.so.6 2>/dev/null || true
           else

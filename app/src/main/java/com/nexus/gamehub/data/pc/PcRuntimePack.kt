@@ -324,10 +324,10 @@ object PcRuntimePack {
                     guestLd.add("$termuxGlibc/lib")
                     env["BOX64_LD_LIBRARY_PATH"] = guestLd.joinToString(":")
                 }
-                val wineGuest = guestPath(components.winePath) ?: components.winePath ?: "/usr/bin/wine"
-                val loader = guestPath(components.guestLoaderPath)
-                    ?: components.guestLoaderPath
-                    ?: "/lib/ld-linux-aarch64.so.1"
+                val termuxGlibc = "/data/data/com.termux/files/usr/glibc"
+                val wineGuest = guestPath(components.winePath)?.let { "$termuxGlibc$it" }
+                    ?: components.winePath
+                    ?: "$termuxGlibc/usr/bin/wine"
                 val cmd = mutableListOf(
                     components.prootPath ?: "proot",
                     "-0",
@@ -337,22 +337,25 @@ object PcRuntimePack {
                 )
                 if (components.rootfsPath != null) {
                     cmd.add("-b")
-                    cmd.add("${components.rootfsPath}:/data/data/com.termux/files/usr/glibc")
+                    cmd.add("${components.rootfsPath}:$termuxGlibc")
                 }
                 cmd.add("--kill-on-exit")
-                val box64Guest = guestPath(components.box64Path)
+                // NO explicit loader argv: box64 (Termux-glibc build) carries PT_INTERP pointing
+                // at the Termux glibc path, which the mirror bind makes exist inside the guest —
+                // exactly how Mobox runs it. The rootfs loader file still matters (PT_INTERP
+                // resolves there), but starting through it is not needed and breaks ENOENT-free
+                // exec when the rootfs /lib layout differs.
+                val box64Guest = guestPath(components.box64Path)?.let { "$termuxGlibc$it" }
                 if (box64Guest != null) {
-                    // box64 lives inside the rootfs (Mobox layout): loader starts it directly.
-                    cmd.add(loader)
+                    // box64 inside the rootfs (Mobox layout) — served through the mirror bind.
                     cmd.add(box64Guest)
                 } else if (components.box64Path != null) {
-                    // box64 outside the rootfs (starter-pack layout): bind it into the guest.
+                    // box64 outside the rootfs: bind it into the guest; its PT_INTERP still
+                    // resolves through the mirror bind.
                     cmd.add("-b")
                     cmd.add("${components.box64Path}:/nexusbox64")
-                    cmd.add(loader)
                     cmd.add("/nexusbox64")
                 } else {
-                    cmd.add(loader)
                     warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
                 }
                 cmd.add(wineGuest)
