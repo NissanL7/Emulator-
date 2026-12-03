@@ -233,6 +233,7 @@ jobs:
             echo "=== wine search ==="; find pack/rootfs extracted -iname '*wine*' -maxdepth 8 2>/dev/null | head -40
           } > fullpack-inspect.txt
           git config user.email "ci@nexus.local"; git config user.name "CI Logger"
+          git pull --rebase origin "$GITHUB_REF_NAME" || true
           git add fullpack-inspect.txt && git commit -m "ci: fullpack inspect dump [skip ci]" || true
           git push origin "HEAD:${GITHUB_REF_NAME}" || true
           WINE=$(find pack/rootfs -type f \( -name wine -o -name wine64 -o -name wine-stable \) -print 2>/dev/null | head -1)
