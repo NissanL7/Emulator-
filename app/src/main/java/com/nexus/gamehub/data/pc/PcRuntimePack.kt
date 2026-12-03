@@ -203,7 +203,21 @@ object PcRuntimePack {
             "TMPDIR" to winePrefixDir,
         )
         components.rootfsPath?.let {
-            env["BOX64_LD_LIBRARY_PATH"] = "$it/usr/lib/aarch64-linux-gnu:$it/usr/lib:$it/lib/aarch64-linux-gnu:$it/lib"
+            // Box64 needs the guest's own-arch glibc libs: pick the lib dirs by the WINE
+            // binary's ELF machine type (x86_64 Wine = Mobox-style, aarch64 Wine = native
+            // glibc build), falling back to a combined search path.
+            val wineArch = elfArch(readHeader(File(components.winePath)))
+            val (primaryDirs, fallbackDirs) = when (wineArch) {
+                ElfArch.X86_64 ->
+                    "$it/usr/lib/x86_64-linux-gnu:$it/usr/lib64:$it/usr/lib:$it/lib/x86_64-linux-gnu:$it/lib" to
+                        "$it/usr/lib/aarch64-linux-gnu:$it/lib/aarch64-linux-gnu"
+                ElfArch.AARCH64 ->
+                    "$it/usr/lib/aarch64-linux-gnu:$it/usr/lib:$it/lib/aarch64-linux-gnu:$it/lib" to
+                        "$it/usr/lib/x86_64-linux-gnu:$it/lib/x86_64-linux-gnu"
+                else -> "$it/usr/lib:$it/lib" to ""
+            }
+            val combined = if (fallbackDirs.isBlank()) primaryDirs else "$primaryDirs:$fallbackDirs"
+            env["BOX64_LD_LIBRARY_PATH"] = combined
         }
         env.putAll(extraEnv)
 

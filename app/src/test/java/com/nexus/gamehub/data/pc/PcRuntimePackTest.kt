@@ -105,6 +105,32 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `launch plan picks guest lib dirs by wine elf arch`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val rootfs = createTempDir()
+        val wineX86 = File.createTempFile("winex86", "").apply { writeBytes(elfHeader(62)) }
+        val wineArm = File.createTempFile("winearm", "").apply { writeBytes(elfHeader(183)) }
+        try {
+            val x86Plan = PcRuntimePack.buildLaunchPlan(
+                PcRuntimePack.Components(null, "/box64", wineX86.absolutePath, rootfs.absolutePath, null, "direct"),
+                exe.absolutePath, "/prefix",
+            )
+            val x86Ld = x86Plan.environment["BOX64_LD_LIBRARY_PATH"] ?: ""
+            assertTrue(x86Ld.trim().split(":").first().contains("x86_64-linux-gnu"))
+            assertTrue(x86Ld.contains("aarch64-linux-gnu")) // fallback kept
+
+            val armPlan = PcRuntimePack.buildLaunchPlan(
+                PcRuntimePack.Components(null, "/box64", wineArm.absolutePath, rootfs.absolutePath, null, "direct"),
+                exe.absolutePath, "/prefix",
+            )
+            val armLd = armPlan.environment["BOX64_LD_LIBRARY_PATH"] ?: ""
+            assertTrue(armLd.trim().split(":").first().contains("aarch64-linux-gnu"))
+        } finally {
+            exe.delete(); wineX86.delete(); wineArm.delete()
+        }
+    }
+
+    @Test
     fun `launch plan for proot strategy binds exe dir`() {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
         try {

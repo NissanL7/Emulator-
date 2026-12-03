@@ -174,3 +174,125 @@ jobs:
           fi
           gh release upload v0.1.0-debug NexusPCRuntimePack.zip --clobber \
             --repo "${{ github.repository }}" && echo "uploaded" || echo "release upload failed (continuing)"
+
+  # Full pack: Wine + glibc rootfs from the components the open-source Mobox project
+  # documents and downloads (Wine LGPL-2.1, glibc LGPL-2.1) plus our box64/proot.
+  # Heavy continue-on-error: if Mobox's layout changed, annotations show what to fix.
+  full-pack:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Fetch Mobox package-manager script (component source of truth)
+        run: |
+          mkdir -p mobox
+          for PID in 54240888 52465323; do
+            curl -fsSL "https://gitlab.com/api/v4/projects/$PID/repository/files/package-manager/raw?ref=main" \
+              -o "mobox/pm-$PID.sh" || echo "::warning::gitlab project $PID fetch failed"
+            [ -s "mobox/pm-$PID.sh" ] && echo "project $PID script: $(wc -c < mobox/pm-$PID.sh) bytes" || rm -f "mobox/pm-$PID.sh"
+          done
+          echo "::notice::URLs referenced by Mobox package-manager:"
+          grep -h -oE 'https?://[^"'"'"' ]+' mobox/pm-*.sh 2>/dev/null | sort -u | head -25 | while read -r U; do echo "::notice::$U"; done
+          echo "::notice::wine/rootfs/glibc lines:"
+          grep -h -nE 'wine|rootfs|glibc|bootstrap' mobox/pm-*.sh 2>/dev/null | head -40 | while read -r L; do echo "::notice::${L:0:300}"; done
+
+      - name: Download referenced component archives
+        continue-on-error: true
+        run: |
+          mkdir -p comps
+          { grep -h -oE 'https?://[^"'"'"' ]+\.(tar\.gz|tar\.xz|tar\.bz2|tgz|zip)' mobox/pm-*.sh 2>/dev/null
+            grep -h -E 'wine|rootfs|glibc|bootstrap' mobox/pm-*.sh 2>/dev/null | grep -oE 'https?://[^"'"'"' ]+'
+          } | sort -u > comps/urls.txt || true
+          N=$(wc -l < comps/urls.txt || echo 0)
+          echo "::notice::component archive candidates: $N"
+          i=0
+          while read -r U; do
+            i=$((i+1))
+            if curl -fsSL --max-time 480 "$U" -o "comps/comp-$i.bin"; then
+              echo "::notice::downloaded $(ls -la comps/comp-$i.bin | awk '{print $5}') B from $U"
+            else
+              echo "::warning::download failed: $U"
+            fi
+          done < comps/urls.txt
+
+      - name: Inspect archives (structure discovery)
+        run: |
+          for F in comps/comp-*.bin; do
+            [ -e "$F" ] || { echo "::warning::no archives downloaded"; break; }
+            echo "=== $F: $(file -b "$F" | cut -c1-80) ==="
+            case "$(file -b "$F")" in
+              *gzip*) tar tf "$F" 2>/dev/null | head -20 ;;
+              *Zip*) unzip -l "$F" 2>/dev/null | head -22 ;;
+            esac
+          done | while read -r L; do echo "::notice::${L:0:200}"; done
+          mkdir -p extracted
+          for F in comps/comp-*.bin; do
+            [ -e "$F" ] || break
+            D="extracted/$(basename $F .bin)"
+            mkdir -p "$D"
+            case "$(file -b "$F")" in
+              *gzip*) tar xf "$F" -C "$D" 2>/dev/null || true ;;
+              *Zip*) unzip -qo "$F" -d "$D" 2>/dev/null || true ;;
+            esac
+          done
+          echo "::notice::extracted trees:"
+          find extracted -maxdepth 3 | head -60 | while read -r L; do echo "::notice::$L"; done
+
+      - name: Download our box64/proot and assemble full pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          mkdir -p pack/bin
+          gh run download "$GITHUB_RUN_ID" --repo "${{ github.repository }}" --dir /tmp/dl 2>/dev/null || true
+          for A in box64-android-arm64 proot-android-arm64; do
+            MAIN=$(find /tmp/dl/$A -type f -name "$(echo $A | cut -d- -f1)" 2>/dev/null | head -1)
+            [ -n "$MAIN" ] || MAIN=$(find /tmp/dl/$A -type f 2>/dev/null | head -1)
+            [ -n "$MAIN" ] && cp "$MAIN" pack/bin/$(echo $A | cut -d- -f1)
+          done
+          # Wine: first usable wine/wine64 binary in the Mobox material, keep its neighborhood
+          WINE=$(find extracted -type f \( -name wine -o -name wine64 -o -name wine-preloader \) 2>/dev/null | head -1)
+          if [ -n "$WINE" ]; then
+            WINEDIR=$(dirname "$WINE")
+            mkdir -p pack/wine
+            cp -r "$WINEDIR"/. pack/wine/ 2>/dev/null || cp "$WINE" pack/wine/bin/wine
+            echo "::notice::wine placed from $WINE"
+          else
+            echo "::error::no wine binary found in downloaded components"
+          fi
+          # Rootfs: material containing usr/lib + libc.so.6 (x86_64 multiarch or aarch64)
+          ROOTFS=$(find extracted -type f -name "libc.so.6" 2>/dev/null | head -1)
+          if [ -n "$ROOTFS" ]; then
+            RDIR=$(dirname "$(dirname "$(dirname "$ROOTFS")")")
+            mkdir -p pack/rootfs && cp -r "$RDIR"/. pack/rootfs/ 2>/dev/null || cp -r "$(dirname "$ROOTFS")" pack/rootfs/
+            echo "::notice::rootfs placed from $RDIR"
+          else
+            echo "::error::no glibc rootfs (libc.so.6) found in downloaded components"
+          fi
+          echo '{"strategy": "direct"}' > pack/launch.json
+          cat > pack/README-PACK-FULL.md <<'MD'
+          # Nexus FULL runtime pack (EXPERIMENTAL)
+
+          Adds Wine + glibc rootfs (Mobox-project components: Wine LGPL-2.1, glibc LGPL-2.1+)
+          on top of the starter pack's Box64 (MIT) + proot (GPL-2.0).
+          After import, Nexus should show box64 ✔ proot ✔ wine ✔ rootfs ✔ and strategy "direct".
+          Still needed at run time for GUI apps: a display layer; console programs run headless.
+          Sources are linked in the repository README and docs/PC-RUNTIME.md.
+          MD
+          (cd pack && zip -r ../NexusFullRuntimePack.zip .)
+          ls -la NexusFullRuntimePack.zip
+
+      - name: Attach full pack to release
+        if: steps.assemble.outputs.ok != 'skip'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+        run: |
+          [ -f NexusFullRuntimePack.zip ] || { echo "::notice::no full pack assembled yet"; exit 0; }
+          if ! gh release view v0.1.0-debug --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/v0.1.0-debug" 2>/dev/null || true
+            gh release create v0.1.0-debug --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+              --title "Nexus Game Hub — debug build" --latest \
+              --notes "Debug build, Android 8.0+ (arm64). APK and PC runtime packs are attached by CI."
+          fi
+          gh release upload v0.1.0-debug NexusFullRuntimePack.zip --clobber --repo "${{ github.repository }}" \
+            && echo "::notice::full pack uploaded" || echo "::warning::release upload failed (continuing)"
