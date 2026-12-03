@@ -242,7 +242,11 @@ jobs:
             find pack/rootfs/opt -maxdepth 3 -type d 2>/dev/null | head -20
             echo "=== mobox launcher invocation ==="
             find pack/rootfs/opt/scripts -type f 2>/dev/null | head -30
-            grep -rnE "BOX64_LD_LIBRARY_PATH|box64.*wine|wine .*-preloader" pack/rootfs/opt/scripts 2>/dev/null | head -30
+            grep -anE "GLIBC_BIN=|BOX64_LD_LIBRARY_PATH|LD_LIBRARY_PATH" pack/rootfs/opt/scripts/mobox 2>/dev/null | head -25
+            grep -anE "BOX64|LD_LIBRARY" pack/rootfs/opt/scripts/configs 2>/dev/null | head -10
+            find pack/rootfs \( -name "libc.so.6" -o -name "libm.so.6" -o -name "ld-linux-x86*" \) 2>/dev/null | head -10
+            find pack/rootfs -path "*x86_64-linux-gnu*" -name "libc.so*" 2>/dev/null | head -5
+            ls pack/rootfs/wine-9.3-vanilla-wow64/lib 2>/dev/null | head -8
           } > fullpack-inspect.txt
           gh api --method PUT "repos/${{ github.repository }}/contents/pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
             -f message="ci: fullpack inspect dump [skip ci]" \
