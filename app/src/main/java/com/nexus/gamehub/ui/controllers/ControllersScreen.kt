@@ -77,7 +77,7 @@ fun ControllersScreen(
     val touchScale by container.settings.touchScale.collectAsState()
     val deadzone by container.settings.analogDeadzone.collectAsState()
 
-    var devices by remember { mutableStateOf(InputDevice.getDevices().toList()) }
+    var devices by remember { mutableStateOf(refreshDevices()) }
     var selectedKey by remember { mutableStateOf(0) }
     var captureMode by remember { mutableStateOf(false) }
     var lastCaptured by remember { mutableStateOf<String?>(null) }
@@ -86,13 +86,13 @@ fun ControllersScreen(
         val im = context.getSystemService(android.view.InputManager::class.java)
         val listener = object : android.view.InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) {
-                devices = InputDevice.getDevices().toList()
+                devices = refreshDevices()
             }
             override fun onInputDeviceRemoved(deviceId: Int) {
-                devices = InputDevice.getDevices().toList()
+                devices = refreshDevices()
             }
             override fun onInputDeviceChanged(deviceId: Int) {
-                devices = InputDevice.getDevices().toList()
+                devices = refreshDevices()
             }
         }
         im?.registerInputDeviceListener(listener, null)
@@ -138,7 +138,7 @@ fun ControllersScreen(
                         Icon(Icons.Filled.Gamepad, null, tint = NexusColors.Violet)
                         Spacer(Modifier.width(8.dp))
                         Text("Connected devices (${devices.size})", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { devices = InputDevice.getDevices().toList() }) {
+                        IconButton(onClick = { devices = refreshDevices() }) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
                         }
                     }
@@ -327,3 +327,6 @@ fun ControllersScreen(
 }
 
 private val KEY_LABELS = listOf("1", "2", "3", "C", "4", "5", "6", "D", "7", "8", "9", "E", "A", "0", "B", "F")
+
+private fun refreshDevices(): List<InputDevice> =
+    InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }

@@ -286,7 +286,7 @@ fun ImportsScreen(
     }
 }
 
-private suspend fun walkRomTree(dir: DocumentFile, depth: Int, onFile: (DocumentFile) -> Unit) {
+private suspend fun walkRomTree(dir: DocumentFile, depth: Int, onFile: suspend (DocumentFile) -> Unit) {
     if (depth > 6) return
     val children = dir.listFiles()
     if (children.size > 2000) return

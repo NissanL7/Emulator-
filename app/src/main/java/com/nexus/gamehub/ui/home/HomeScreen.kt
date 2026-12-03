@@ -77,7 +77,7 @@ fun HomeScreen(
     val profile = remember { container.deviceProfile }
     var perf by remember { mutableStateOf<PerfSample?>(null) }
     val androidGames = remember { container.installedGames.listGames() }
-    val deviceCount = remember { InputDevice.getDevices().size }
+    val deviceCount = remember { android.view.InputDevice.getDeviceIds().size }
 
     LaunchedEffect(Unit) {
         runCatching { perf = container.performanceMonitor.sample(250) }

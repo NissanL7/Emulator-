@@ -586,10 +586,9 @@ private fun Chip8Pad(
             Box(
                 Modifier
                     .offset {
-                        IntOffset(
-                            ((col * cellW + 8.dp).toPx() + drag.x).roundToInt(),
-                            ((row * cellH + 6.dp).toPx() + drag.y).roundToInt(),
-                        )
+                        val px = (col * cellW + 8.dp).toPx() + drag.x
+                        val py = (row * cellH + 6.dp).toPx() + drag.y
+                        IntOffset(px.roundToInt(), py.roundToInt())
                     }
                     .size(keyWidth, keyHeight)
                     .background(
