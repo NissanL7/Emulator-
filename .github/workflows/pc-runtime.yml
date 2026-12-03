@@ -26,10 +26,11 @@ jobs:
 
       - name: Cross-compile for Android arm64 (bionic)
         run: |
-          # Box64 needs obstack (glibc-only); bundle the standalone port used by Android packagers.
-          git clone --depth 1 https://github.com/ahmad-si/libobstack.git "$GITHUB_WORKSPACE/libobstack"
+          # Box64 needs obstack (glibc-only); bundle the standalone port used by musl distros.
+          git clone --depth 1 https://github.com/void-linux/musl-obstack.git "$GITHUB_WORKSPACE/libobstack"
           NDKCC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
           "$NDKCC" -O2 -c "$GITHUB_WORKSPACE/libobstack/obstack.c" -I"$GITHUB_WORKSPACE/libobstack" -o "$GITHUB_WORKSPACE/obstack.o"
+          "$NDKCC" -O2 -c "$GITHUB_WORKSPACE/libobstack/obstack_printf.c" -I"$GITHUB_WORKSPACE/libobstack" -o "$GITHUB_WORKSPACE/obstack_printf.o"
 
           cd box64
           mkdir build && cd build
