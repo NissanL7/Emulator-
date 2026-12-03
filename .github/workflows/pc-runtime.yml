@@ -199,6 +199,12 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p comps
+          # Persist the package-manager scripts into the repo for full inspection
+          cat mobox/pm-*.sh > pm-inspect.txt 2>/dev/null || true
+          { echo "--- attempt log: candidate package raw-file downloads ---"; } >> pm-inspect.txt
+          git config user.email "ci@nexus.local"; git config user.name "CI Logger"
+          git add pm-inspect.txt && git commit -m "ci: mobox package-manager inspect dump [skip ci]" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}" || true
           echo "::notice::=== package-manager script (full) ==="
           head -80 mobox/pm-54240888.sh 2>/dev/null | while read -r L; do echo "::notice::${L:0:250}"; done
           # Mobox stores packages as GitLab repo files fetched via the raw API.
