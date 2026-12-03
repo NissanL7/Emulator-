@@ -553,7 +553,6 @@ private fun Chip8Pad(
 ) {
     val densityScale = LocalDensity.current.density
     BoxWithConstraints(modifier.height(230.dp)) {
-        val probeMaxWidth: Int = maxWidth
         val cellW = maxWidth / 4
         val cellH = maxHeight / 4
         KEYPAD_LABELS.forEachIndexed { index, label ->
@@ -565,8 +564,9 @@ private fun Chip8Pad(
             val keyWidth = cellW * 0.86f * scale
             val keyHeight = cellH * 0.72f * scale
             // Vanilla Dp math: base grid position + drag delta converted from px to Dp.
-            val offX = col * cellW + 8.dp + (drag.x / densityScale).dp
-            val offY = row * cellH + 6.dp + (drag.y / densityScale).dp
+            // NOTE: Dp.times(Int) is not part of the Dp operator surface — multiply via Float.
+            val offX = cellW * col.toFloat() + 8.dp + (drag.x / densityScale).dp
+            val offY = cellH * row.toFloat() + 6.dp + (drag.y / densityScale).dp
 
             Box(
                 Modifier
