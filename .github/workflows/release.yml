@@ -1,0 +1,56 @@
+name: release
+
+# Builds the debug APK and attaches it to a GitHub Release (permanent download link).
+# Dispatch manually with the desired tag, e.g. v0.1.0-debug
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag"
+        required: true
+        default: "v0.1.0-debug"
+      title:
+        description: "Release title"
+        required: false
+        default: "Nexus Game Hub — debug build"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK and run tests
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest --stacktrace 2>&1 | tee gradle-output.log
+          cp app/build/outputs/apk/debug/app-debug.apk NexusGameHub-debug.apk
+
+      - name: Create release and upload APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" NexusGameHub-debug.apk \
+            --title "$TITLE" \
+            --notes "Debug build (Android 8.0+). Emulator core and scanner: all unit tests green.
+          Import via SAF (incl. Windows .exe, streamed up to 512 MB), experimental PC runtime pipeline, controllers, performance dashboard.
+          Debug-signed: sideload by enabling 'Install unknown apps' for your browser/file manager." \
+            --latest || {
+            gh release upload "$TAG" NexusGameHub-debug.apk --clobber
+          }

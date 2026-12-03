@@ -1,0 +1,148 @@
+name: pc-runtime
+
+# Builds the bionic-native arm64 components users may place into a PC runtime pack
+# (see docs/PC-RUNTIME.md), assembles a starter pack ZIP and attaches it to the
+# v0.1.0-debug release. Nexus itself never bundles these binaries — this exists so
+# pack builders have ready, freshly-compiled artifacts. Manual dispatch only.
+on:
+  workflow_dispatch:
+  # Self-gated: runs only when this workflow file itself changes on a branch
+  # (workflow_dispatch needs the file on the default branch; this makes branch
+  # builds possible until the PR is merged).
+  push:
+    paths:
+      - ".github/workflows/pc-runtime.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  box64-arm64:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout box64
+        run: git clone --depth 1 https://github.com/ptitSeb/box64.git
+
+      - name: Cross-compile for Android arm64 (bionic)
+        run: |
+          # Box64 needs obstack (glibc-only); bundle the standalone port used by musl distros.
+          # Its obstack.c includes <config.h> outside glibc, so provide a stub.
+          git clone --depth 1 https://github.com/void-linux/musl-obstack.git "$GITHUB_WORKSPACE/libobstack"
+          mkdir -p "$GITHUB_WORKSPACE/obstack-build" && : > "$GITHUB_WORKSPACE/obstack-build/config.h"
+          NDKCC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          for SRC in obstack obstack_printf; do
+            if ! "$NDKCC" -O2 -c "$GITHUB_WORKSPACE/libobstack/$SRC.c" \
+                 -I"$GITHUB_WORKSPACE/obstack-build" -I"$GITHUB_WORKSPACE/libobstack" \
+                 -o "$GITHUB_WORKSPACE/$SRC.o" 2> "$GITHUB_WORKSPACE/$SRC-err.log"; then
+              tail -10 "$GITHUB_WORKSPACE/$SRC-err.log" | while read -r LINE; do echo "::error::$LINE"; done
+              exit 1
+            fi
+          done
+
+          cd box64
+          mkdir build && cd build
+          cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DANDROID=ON \
+            -DARM_DYNAREC=ON \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DCMAKE_C_FLAGS="-I$GITHUB_WORKSPACE/obstack-build -I$GITHUB_WORKSPACE/libobstack" \
+            -DCMAKE_EXE_LINKER_FLAGS="$GITHUB_WORKSPACE/obstack.o $GITHUB_WORKSPACE/obstack_printf.o" 2>&1 | tee cmake.log || true
+          make -j$(nproc) 2>&1 | tee make.log || true
+          echo "=== reported errors ==="
+          grep -aiE "error:|fatal error|Error [0-9]|CMake Error" cmake.log make.log 2>/dev/null | head -20 > fails.txt || true
+          cat fails.txt || true
+          awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>400) line=substr(line,1,400); print "::error::" line }' fails.txt || true
+          test -f box64 || { echo "::error::box64 binary was not produced"; exit 1; }
+          file box64
+
+      - name: Upload box64 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: box64-android-arm64
+          path: box64/build/box64
+
+  proot-arm64:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout proot
+        run: git clone --depth 1 https://github.com/proot-me/proot.git
+
+      - name: Cross-compile for Android arm64 (bionic, static)
+        continue-on-error: true
+        run: |
+          cd proot/src
+          make -j$(nproc) \
+            CC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
+            CFLAGS="-O2 -static" LDFLAGS="-static"
+          file proot
+
+      - name: Upload proot binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: proot-android-arm64
+          path: proot/src/proot
+
+  pack:
+    needs: [box64-arm64, proot-arm64]
+    if: always()
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Download built components
+        id: dl
+        continue-on-error: true
+        run: |
+          mkdir -p pack/bin
+          gh api repos/${{ github.repository }}/actions/artifacts --paginate > /tmp/artifacts.json
+          for A in box64-android-arm64 proot-android-arm64; do
+            ID=$(python3 -c "
+            import json
+            data = json.load(open('/tmp/artifacts.json'))
+            arts = [a for a in data.get('artifacts', []) if a['name'] == '$A' and not a['expired']]
+            print(arts[0]['id'] if arts else '')
+            ")
+            if [ -n "$ID" ]; then
+              curl -sL -H "Authorization: token ${{ github.token }}" -o $A.zip \
+                "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ID/zip"
+              if unzip -o -q $A.zip -d /tmp/$A 2>/dev/null; then
+                BIN=$(find /tmp/$A -type f | head -1)
+                if [ -n "$BIN" ]; then cp "$BIN" pack/bin/$A; echo "pack/bin/$A OK"; fi
+              fi
+            fi
+          done
+          ls -la pack/bin || true
+          N=$(ls pack/bin 2>/dev/null | wc -l)
+          echo "bin_count=$N" >> $GITHUB_OUTPUT
+
+      - name: Assemble starter pack ZIP
+        if: steps.dl.outputs.bin_count != '0'
+        run: |
+          cat > pack/launch.json <<'JSON'
+          {}
+          JSON
+          cat > pack/README-PACK.md <<'MD'
+          # Nexus starter runtime pack (EXPERIMENTAL)
+
+          Contents: Android (bionic) arm64 builds compiled by this repository's CI.
+          - bin/box64-android-arm64 — Box64 (MIT, github.com/ptitSeb/box64)
+          - bin/proot-android-arm64 — proot (GPL-2.0, github.com/proot-me/proot), optional
+
+          STILL MISSING for full Windows execution: a Wine build usable on Android and a
+          glibc rootfs. The open-source Mobox project (github.com/olegos2/mobox) documents
+          and downloads the Wine/rootfs components it uses (GitLab package repos). Import
+          this pack via PC Compatibility -> Import pack (ZIP): Nexus lists exactly which
+          components were found and which are still missing.
+          MD
+          (cd pack && zip -r ../NexusPCRuntimePack.zip .)
+          ls -la NexusPCRuntimePack.zip
+
+      - name: Attach starter pack to release
+        if: steps.dl.outputs.bin_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v0.1.0-debug NexusPCRuntimePack.zip --clobber \
+            --repo "${{ github.repository }}" && echo "uploaded" || echo "release upload failed (continuing)"
