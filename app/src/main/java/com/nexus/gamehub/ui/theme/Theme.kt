@@ -23,6 +23,8 @@ object NexusColors {
 
 @Composable
 fun NexusTheme(themeMode: Int, content: @Composable () -> Unit) {
+    // Liquid-glass: screens render on a transparent window over the animated
+    // GlassBackground, so every Scaffold/TopAppBar becomes glass automatically.
     val scheme = when (themeMode) {
         1 -> darkColorScheme(
             primary = NexusColors.Blue,
@@ -30,9 +32,9 @@ fun NexusTheme(themeMode: Int, content: @Composable () -> Unit) {
             secondary = NexusColors.Violet,
             onSecondary = Color.White,
             tertiary = NexusColors.Cyan,
-            background = Color.Black,
+            background = Color.Transparent,
             onBackground = Color(0xFFE6E6EE),
-            surface = Color.Black,
+            surface = Color(0xE6161620),
             onSurface = Color(0xFFE6E6EE),
             surfaceVariant = Color(0xFF15151C),
             onSurfaceVariant = Color(0xFFB0B0C0),
@@ -45,9 +47,9 @@ fun NexusTheme(themeMode: Int, content: @Composable () -> Unit) {
             secondary = Color(0xFF7A3DF0),
             onSecondary = Color.White,
             tertiary = Color(0xFF0E9C90),
-            background = Color(0xFFF6F6FA),
+            background = Color.Transparent,
             onBackground = Color(0xFF15151C),
-            surface = Color.White,
+            surface = Color(0xF2FFFFFF),
             onSurface = Color(0xFF15151C),
             surfaceVariant = Color(0xFFE9E9F1),
             onSurfaceVariant = Color(0xFF4A4A5A),
@@ -58,9 +60,9 @@ fun NexusTheme(themeMode: Int, content: @Composable () -> Unit) {
             secondary = NexusColors.Violet,
             onSecondary = Color.White,
             tertiary = NexusColors.Cyan,
-            background = NexusColors.Bg,
+            background = Color.Transparent,
             onBackground = Color(0xFFE6E6EE),
-            surface = NexusColors.Surface,
+            surface = Color(0xE6161620),
             onSurface = Color(0xFFE6E6EE),
             surfaceVariant = NexusColors.SurfaceHigh,
             onSurfaceVariant = Color(0xFFB0B0C0),
@@ -71,9 +73,9 @@ fun NexusTheme(themeMode: Int, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = scheme,
         shapes = Shapes(
-            small = RoundedCornerShape(8.dp),
-            medium = RoundedCornerShape(14.dp),
-            large = RoundedCornerShape(18.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(24.dp),
         ),
         content = content,
     )

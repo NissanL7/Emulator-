@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nexus.gamehub.di.AppContainer
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.nexus.gamehub.ui.components.EmptyState
+import com.nexus.gamehub.ui.components.pressScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +83,12 @@ fun AndroidGamesScreen(
             } else {
                 items(games.size) { idx ->
                     val game = games[idx]
-                    Card(onClick = { container.installedGames.launch(game.packageName) }) {
+                    val tileInteraction = remember { MutableInteractionSource() }
+                    Card(
+                        onClick = { container.installedGames.launch(game.packageName) },
+                        modifier = Modifier.pressScale(tileInteraction),
+                        interactionSource = tileInteraction,
+                    ) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(game.label, fontWeight = FontWeight.SemiBold)

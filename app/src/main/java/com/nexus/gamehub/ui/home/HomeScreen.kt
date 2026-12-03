@@ -54,8 +54,10 @@ import com.nexus.gamehub.data.db.GameEntity
 import com.nexus.gamehub.data.perf.PerfSample
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.Routes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.nexus.gamehub.ui.components.CardSurface
 import com.nexus.gamehub.ui.components.GameCard
+import com.nexus.gamehub.ui.components.pressScale
 import com.nexus.gamehub.ui.components.InfoRow
 import com.nexus.gamehub.ui.components.PlatformBadge
 import com.nexus.gamehub.ui.components.SectionHeader
@@ -166,9 +168,11 @@ fun HomeScreen(
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(androidGames.take(10), key = { "pkg_${it.packageName}" }) { app ->
+                            val tileInteraction = remember { MutableInteractionSource() }
                             Card(
                                 onClick = { container.installedGames.launch(app.packageName) },
-                                modifier = Modifier.width(150.dp),
+                                modifier = Modifier.width(150.dp).pressScale(tileInteraction),
+                                interactionSource = tileInteraction,
                             ) {
                                 Column(Modifier.padding(12.dp)) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = NexusColors.Blue)

@@ -1,10 +1,17 @@
 package com.nexus.gamehub.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,8 +52,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.navigation.NavHostController
@@ -55,6 +67,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nexus.gamehub.di.AppContainer
+import com.nexus.gamehub.ui.components.GlassBackground
 import com.nexus.gamehub.ui.controllers.ControllersScreen
 import com.nexus.gamehub.ui.emulator.EmulatorRuntimeScreen
 import com.nexus.gamehub.ui.emulator.EmulatorScreen
@@ -125,7 +138,7 @@ private val bottomRoutes = bottomItems.map { it.route }.toSet()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppRoot(container: AppContainer) {
+fun AppRoot(container: AppContainer, glassDark: Boolean = true) {
     val nav = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -151,10 +164,15 @@ fun AppRoot(container: AppContainer) {
                 ) {
                     Column {
                         Text(
-                            "NEXUS",
+                            buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        brush = Brush.linearGradient(listOf(NexusColors.Blue, NexusColors.Violet, NexusColors.Cyan)),
+                                        fontWeight = FontWeight.Black,
+                                    ),
+                                ) { append("NEXUS") }
+                            },
                             style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black,
-                            color = NexusColors.Blue,
                         )
                         Text(
                             "GAME HUB",
@@ -182,28 +200,34 @@ fun AppRoot(container: AppContainer) {
             }
         },
     ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                if (currentRoute in bottomRoutes) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        bottomItems.forEach { item ->
-                            NavigationBarItem(
-                                selected = currentRoute == item.route,
-                                onClick = { navigate(item.route) },
-                                icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(item.label) },
-                            )
+        Box(Modifier.fillMaxSize()) {
+            GlassBackground(glassDark, Modifier.matchParentSize())
+            Scaffold(
+                containerColor = Color.Transparent,
+                bottomBar = {
+                    if (currentRoute in bottomRoutes) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)) {
+                            bottomItems.forEach { item ->
+                                NavigationBarItem(
+                                    selected = currentRoute == item.route,
+                                    onClick = { navigate(item.route) },
+                                    icon = { Icon(item.icon, contentDescription = null) },
+                                    label = { Text(item.label) },
+                                )
+                            }
                         }
                     }
-                }
-            },
-        ) { padding ->
-            NavHost(
-                navController = nav,
-                startDestination = Routes.HOME,
-                modifier = Modifier.padding(padding),
-            ) {
+                },
+            ) { padding ->
+                NavHost(
+                    navController = nav,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier.padding(padding),
+                    enterTransition = { slideInHorizontally(initialOffsetX = { it / 5 }) + fadeIn(tween(280)) },
+                    exitTransition = { fadeOut(tween(200)) },
+                    popEnterTransition = { fadeIn(tween(220)) },
+                    popExitTransition = { slideOutHorizontally(targetOffsetX = { it / 5 }) + fadeOut(tween(240)) },
+                ) {
                 composable(Routes.HOME) {
                     HomeScreen(container, navigate, openDrawer)
                 }
@@ -256,6 +280,7 @@ fun AppRoot(container: AppContainer) {
                 composable(Routes.LICENSES) {
                     LicensesScreen { nav.popBackStack() }
                 }
+            }
             }
         }
     }

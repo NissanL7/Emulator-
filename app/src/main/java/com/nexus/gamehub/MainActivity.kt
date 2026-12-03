@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by container.settings.theme.collectAsState()
             NexusTheme(themeMode = theme) {
-                AppRoot(container = container)
+                AppRoot(container = container, glassDark = theme != 2)
             }
         }
     }

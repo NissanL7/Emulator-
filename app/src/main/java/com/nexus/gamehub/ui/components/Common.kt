@@ -1,7 +1,9 @@
 package com.nexus.gamehub.ui.components
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,13 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -36,13 +40,19 @@ fun StatusChip(status: String, modifier: Modifier = Modifier) {
         "PLANNED" -> NexusColors.Blue.copy(alpha = 0.16f) to NexusColors.Blue
         else -> NexusColors.Red.copy(alpha = 0.16f) to NexusColors.Red
     }
-    Surface(color = bg, shape = MaterialTheme.shapes.small, modifier = modifier) {
+    val pill = RoundedCornerShape(50)
+    Box(
+        modifier
+            .clip(pill)
+            .background(bg)
+            .border(1.dp, fg.copy(alpha = 0.40f), pill),
+    ) {
         Text(
             text = status,
             color = fg,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }
@@ -130,13 +140,21 @@ fun statusColor(status: CoreStatus): Color = when (status) {
 
 @Composable
 fun CardSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 2.dp,
-        modifier = modifier,
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(GlassStyle.Fill)
+            .glassBorder(MaterialTheme.shapes.large),
     ) {
+        // Specular glass highlight: a soft light band across the top edge of the pane.
+        Spacer(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.07f),
+                    0.3f to Color.Transparent,
+                ),
+            ),
+        )
         Column(Modifier.padding(16.dp)) { content() }
     }
 }
@@ -154,15 +172,18 @@ fun Modifier.badgeBackground(color: Color): Modifier = this.then(
 
 @Composable
 fun PlatformBadge(platformName: String, status: String) {
-    Surface(
-        color = labelBackground(status).copy(alpha = 0.14f),
-        shape = MaterialTheme.shapes.small,
+    val pill = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .clip(pill)
+            .background(labelBackground(status).copy(alpha = 0.14f))
+            .border(1.dp, labelBackground(status).copy(alpha = 0.35f), pill),
     ) {
         Text(
             text = platformName,
             style = MaterialTheme.typography.labelSmall,
             color = labelBackground(status),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }
