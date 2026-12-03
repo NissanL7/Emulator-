@@ -28,16 +28,17 @@ jobs:
         run: |
           cd box64
           mkdir build && cd build
-          set -o pipefail
           cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DARM_DYNAREC=ON \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 2>&1 | tee cmake.log || true
-          make -j$(nproc) 2>&1 | tee make.log
-          echo "=== errors ==="
-          grep -aiE "error|fatal" cmake.log make.log | head -20 > fails.txt || true
+          make -j$(nproc) 2>&1 | tee make.log || true
+          echo "=== reported errors ==="
+          grep -aiE "error:|fatal error|Error [0-9]|CMake Error" cmake.log make.log 2>/dev/null | head -20 > fails.txt || true
           cat fails.txt || true
           awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>400) line=substr(line,1,400); print "::error::" line }' fails.txt || true
+          test -f box64 || { echo "::error::box64 binary was not produced"; exit 1; }
+          file box64
 
       - name: Upload box64 binary
         uses: actions/upload-artifact@v4
