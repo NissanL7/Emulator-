@@ -84,7 +84,8 @@ class PcSessionLauncher(private val context: Context) {
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
             val hint = if (msg.contains("Permission denied") || msg.contains("error=13")) {
-                "The executable bit could not be set (exec blocked). Make sure the app is updated, then re-import the pack."
+                "Exec was blocked by the OS (W^X policy). This build targets SDK 28 to allow it — " +
+                    "if you see this, the installed app predates that change: update the APK."
             } else {
                 "Verify the pack binaries are Android (bionic) arm64 builds."
             }

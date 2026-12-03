@@ -90,6 +90,12 @@ runtime-pack.zip
 3. Real stdout/stderr of the runtime process streams into the console (800-line cap), with a
    stop button and the true exit code.
 
+**Why Nexus targets SDK 28:** Android 10+ enforces W^X — apps targeting API 29+ may not
+`execve()` any file inside their writable app storage, which would make Box64/Wine (stored in
+the app-private pack directory) impossible to run. Targeting API 28 keeps the classic exec
+rights; this is the same documented approach Termux, Mobox and Winlator use. The app is
+distributed sideloaded, so Play Store targetSdk policy does not apply.
+
 ## Honest status
 
 - The **pipeline is implemented and unit-tested** (pack validation, ELF ABI checks, argv/env

@@ -12,9 +12,14 @@ android {
     defaultConfig {
         applicationId = "com.nexus.gamehub"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // targetSdk MUST stay < 29: Android 10+ (W^X) forbids executing files from the
+        // app's writable storage for apps targeting API 29+, which would make the whole
+        // PC runtime (Box64/Wine in app-private storage) impossible. Targeting 28 keeps
+        // the classic exec rights — the same proven approach Termux, Mobox and Winlator
+        // use for their PC-translation stacks. compileSdk stays 34 (Compose requires it).
+        targetSdk = 28
+        versionCode = 2
+        versionName = "0.1.1-glass"
     }
 
     buildTypes {
