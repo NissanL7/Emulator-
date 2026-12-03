@@ -14,7 +14,7 @@ on:
       - ".github/workflows/pc-runtime.yml"
 
 concurrency:
-  group: release-assets
+  group: pc-runtime
   cancel-in-progress: false
 
 permissions:

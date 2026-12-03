@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: release-assets
+  group: android-ci-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
