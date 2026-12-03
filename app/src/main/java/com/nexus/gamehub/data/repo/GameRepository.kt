@@ -39,45 +39,106 @@ class GameRepository(
     fun observeRecent(limit: Int = 10): Flow<List<GameEntity>> = gameDao.observeRecent(limit)
     fun observeSaveStates(gameId: Long): Flow<List<SaveStateEntity>> = saveStateDao.observeForGame(gameId)
 
-    /** Reads a content URI (SAF) up to the 64 MB safety cap and imports it. */
+    /**
+     * Imports a content URI (SAF). Files stream straight to disk with an incremental CRC — only
+     * the first 64 KB is held in memory for detection — so large Windows executables import fine.
+     * ZIP archives are the exception: they are parsed in memory (bounded by [MAX_ZIP_BYTES]).
+     */
     suspend fun importFromUri(uri: Uri): ImportOutcome = withContext(Dispatchers.IO) {
-        val displayName = queryDisplayName(uri) ?: "unnamed"
+        val displayName = queryDisplayName(uri) ?: "unnamed_${System.currentTimeMillis()}"
+        val failed = RomScanner.ScanResult("unknown", "UNSUPPORTED", "NONE", "", displayName, ByteArray(0))
         try {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-                val out = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                var read: Int
-                while (stream.read(buffer).also { read = it } > 0) {
-                    total += read
-                    if (total > MAX_IMPORT_BYTES) {
-                        return@withContext ImportOutcome(
-                            null, false,
-                            RomScanner.ScanResult("unknown", "UNSUPPORTED", "NONE", "", displayName, ByteArray(0)),
-                            "File exceeds the 64 MB import cap ($total bytes). Large disc images are not supported.",
-                        )
-                    }
-                    out.write(buffer, 0, read)
+            val resolver = context.contentResolver
+            val size = querySize(uri)
+            resolver.openInputStream(uri)
+                ?: return@withContext ImportOutcome(null, false, failed, "Could not open the selected file.")
+
+            // Read a small header for format detection (all magic bytes sit in the first 64 KB).
+            val header = resolver.openInputStream(uri)!!.use { inp ->
+                val buf = ByteArray(64 * 1024)
+                var n = 0
+                while (n < buf.size) {
+                    val r = inp.read(buf, n, buf.size - n)
+                    if (r < 0) break
+                    n += r
                 }
-                out.toByteArray()
-            } ?: return@withContext ImportOutcome(
-                null, false,
-                RomScanner.ScanResult("unknown", "UNSUPPORTED", "NONE", "", displayName, ByteArray(0)),
-                "Could not open the selected file.",
+                buf.copyOf(n)
+            }
+
+            // ZIPs need full parsing — handle them in memory (bounded).
+            if (header.size >= 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()) {
+                if (size != null && size > MAX_ZIP_BYTES) {
+                    return@withContext ImportOutcome(
+                        null, false, failed,
+                        "ZIP archive is ${size / (1024 * 1024)} MB (cap ${MAX_ZIP_BYTES / (1024 * 1024)} MB). " +
+                            "Extract the ROM and import it directly.",
+                    )
+                }
+                val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
+                return@withContext importRomBytes(bytes, displayName)
+            }
+
+            val scan = RomScanner.scanHeader(header, displayName, size)
+            if (scan.platformId == "unknown") {
+                return@withContext ImportOutcome(null, false, scan, scan.message)
+            }
+
+            val platformDir = File(romsDir, scan.platformId).apply { mkdirs() }
+            val dest = File(platformDir, RomScanner.sanitizeFileName(displayName))
+            val crc = CRC32()
+            var total = 0L
+            var overCap = false
+            resolver.openInputStream(uri)!!.use { inp ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val r = inp.read(buf)
+                        if (r < 0) break
+                        total += r
+                        if (total > MAX_IMPORT_BYTES) {
+                            overCap = true
+                            break
+                        }
+                        out.write(buf, 0, r)
+                        crc.update(buf, 0, r)
+                    }
+                }
+            }
+            if (overCap) {
+                dest.delete()
+                return@withContext ImportOutcome(
+                    null, false, scan,
+                    "File exceeds the ${MAX_IMPORT_BYTES / (1024 * 1024)} MB import cap (${total / (1024 * 1024)} MB so far).",
+                )
+            }
+
+            val duplicate = gameDao.countDuplicates(dest.name, total) > 0
+            if (duplicate) {
+                dest.delete()
+                return@withContext ImportOutcome(null, true, scan, "Duplicate of an already-imported file.")
+            }
+
+            val entity = GameEntity(
+                title = RomScanner.titleFromFileName(displayName),
+                platformId = scan.platformId,
+                filePath = dest.absolutePath,
+                fileName = dest.name,
+                fileSize = total,
+                crc32 = crc.value,
+                coreStatus = scan.coreStatus,
+                coverPath = null,
+                addedAtMs = System.currentTimeMillis(),
             )
-            importRomBytes(bytes, displayName)
+            val id = gameDao.insert(entity)
+            ImportOutcome(entity.copy(id = id), false, scan, null)
         } catch (e: Exception) {
-            ImportOutcome(
-                null, false,
-                RomScanner.ScanResult("unknown", "UNSUPPORTED", "NONE", "", displayName, ByteArray(0)),
-                "Import failed: ${e.message ?: e.javaClass.simpleName}",
-            )
+            ImportOutcome(null, false, failed, "Import failed: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
     suspend fun importRomBytes(data: ByteArray, displayName: String): ImportOutcome = withContext(Dispatchers.IO) {
         val scan = RomScanner.scanBytes(data, displayName)
-        if (scan.platformId == "unknown" && scan.message.contains("Unrecognized", ignoreCase = false) && displayName.substringAfterLast('.', "").lowercase() !in RomScanner.knownExtensions) {
+        if (scan.platformId == "unknown") {
             return@withContext ImportOutcome(null, false, scan, scan.message)
         }
         val duplicate = gameDao.countDuplicates(scan.effectiveName, scan.effectiveBytes.size.toLong()) > 0
@@ -238,6 +299,13 @@ class GameRepository(
         }
     }.getOrNull()
 
+    private fun querySize(uri: Uri): Long? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (idx >= 0 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx) else null
+        }
+    }.getOrNull()
+
     private fun crc32Of(data: ByteArray): Long {
         val crc = CRC32()
         crc.update(data)
@@ -245,7 +313,11 @@ class GameRepository(
     }
 
     companion object {
-        const val MAX_IMPORT_BYTES: Long = 64L * 1024 * 1024
+        /** Streaming import cap for single files (large Windows executables must fit). */
+        const val MAX_IMPORT_BYTES: Long = 512L * 1024 * 1024
+
+        /** In-memory cap for ZIP archives (they are parsed fully in RAM). */
+        const val MAX_ZIP_BYTES: Long = 128L * 1024 * 1024
 
         fun isPlayableNow(coreStatus: String): Boolean = coreStatus == CoreStatus.WORKING.name
     }

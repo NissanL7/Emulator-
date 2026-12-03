@@ -16,6 +16,7 @@ Status as of Phase 2 completion. This report is mirrored inside the app
 | Performance dashboard | **WORKING** | Real CPU (via `/proc/stat` deltas), RAM, app PSS, battery %/temp/current, thermal status (API 29+), storage; FPS only during live sessions |
 | Save system | **WORKING** | 9 slots, serialized VM states, screenshots, import/export, backup/restore of the library DB |
 | Remote gaming | **WORKING (integration)** | Official clients: Moonlight (`com.limelight`), Steam Link (`com.valvesoftware.steamlink`), Xbox, GeForce NOW + real LAN latency diagnostics |
+| Windows `.exe` import | **WORKING (import + storage)** | MZ-magic detection, direct single-file import, **streaming to disk up to 512 MB** (ZIPs 128 MB), duplicate/CRC checks. Files land in the library as `Windows PC` with an honest banner: **execution is not possible yet** — they feed the experimental PC Compatibility module's assessment and profiles |
 
 ## Experimental (architecture ready, requires user-supplied components)
 
@@ -23,7 +24,7 @@ Status as of Phase 2 completion. This report is mirrored inside the app
 |---|---|---|
 | GB / GBC / NES / SNES / MD / GBA via libretro | **EXPERIMENTAL** | Cores are GPL/custom-licensed; shipped only as user-supplied `.so` addons through the bridge (`-PnexusNative=true` build + core manager) |
 | PS1 | **PLANNED** | Needs user BIOS + high-end device; unverified on hardware |
-| PC games (Wine/Box64/DXVK) | **EXPERIMENTAL assessment only** | No redistributable Android builds; module gives real device feasibility reports + profiles |
+| PC games (Wine/Box64/DXVK) | **EXPERIMENTAL — import + assessment only** | `.exe` files import fine (streamed, MZ-detected) but no redistributable Android runtime can be bundled; the module gives real device feasibility reports + profiles, never fake execution |
 
 ## Unsupported (clearly identified, no fake UI)
 

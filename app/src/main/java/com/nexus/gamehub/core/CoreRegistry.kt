@@ -33,6 +33,18 @@ object CoreRegistry {
                 "redistributable public-domain programs exist for testing.",
         ),
         EmulatedSystem(
+            id = "pc",
+            displayName = "Windows PC",
+            manufacturer = "Microsoft",
+            status = CoreStatus.EXPERIMENTAL,
+            coreName = "Wine / Box64 (Phase 4 — user-supplied runtime, never bundled)",
+            license = "—",
+            requiresUserFiles = true,
+            notes = "Windows programs (.exe) can be imported and are stored for the PC " +
+                "Compatibility module's assessment and profiles. Nexus cannot execute Windows " +
+                "software directly yet — see the PC Compatibility screen.",
+        ),
+        EmulatedSystem(
             id = "gameboy",
             displayName = "Game Boy / Game Boy Color",
             manufacturer = "Nintendo",

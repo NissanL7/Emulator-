@@ -19,13 +19,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GetApp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import com.nexus.gamehub.data.repo.GameRepository
 import com.nexus.gamehub.data.scanner.RomScanner
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.components.CardSurface
@@ -77,6 +77,44 @@ fun ImportsScreen(
     var results by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) } // name, status, message
     var storage by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
+    fun refreshStorage() {
+        storage = container.gameRepository.dirSizes()
+    }
+
+    remember { refreshStorage(); 0 } // initial fill
+
+    fun resetCounters() {
+        importedCount = 0; duplicateCount = 0; unsupportedCount = 0; errorCount = 0
+        results = emptyList()
+    }
+
+    // Streams one URI through the repository and records the outcome row.
+    suspend fun importOne(uri: android.net.Uri) {
+        val outcome = container.gameRepository.importFromUri(uri)
+        val name = outcome.imported?.fileName
+            ?: outcome.detection.effectiveName.ifBlank { uri.lastPathSegment ?: "file" }
+        when {
+            outcome.imported != null -> {
+                importedCount++
+                results = results + Triple(name, "OK", outcome.detection.message)
+            }
+            outcome.duplicate -> {
+                duplicateCount++
+                results = results + Triple(name, "DUP", outcome.error ?: "Duplicate of an already-imported file.")
+            }
+            outcome.detection.platformId == "unknown" -> {
+                errorCount++
+                results = results + Triple(name, "ERROR", outcome.error ?: outcome.detection.message)
+            }
+            else -> {
+                if (outcome.detection.coreStatus == "UNSUPPORTED" || outcome.detection.coreStatus == "EXPERIMENTAL") {
+                    unsupportedCount++
+                }
+                results = results + Triple(name, outcome.detection.coreStatus, outcome.error ?: outcome.detection.message)
+            }
+        }
+    }
+
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -89,11 +127,23 @@ fun ImportsScreen(
         }
     }
 
-    fun refreshStorage() {
-        storage = container.gameRepository.dirSizes()
+    // Direct single-file import — works for .exe and every recognized ROM format.
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scanning = true
+            resetCounters()
+            progressText = "Importing ${uris.size} file(s)…"
+            scope.launch {
+                try {
+                    uris.forEach { uri -> importOne(uri) }
+                    progressText = "Import complete."
+                    refreshStorage()
+                } finally {
+                    scanning = false
+                }
+            }
+        }
     }
-
-    remember { refreshStorage(); 0 } // initial fill
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -112,6 +162,30 @@ fun ImportsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item {
+                CardSurface {
+                    Text("Import files", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Pick individual files — any recognized format. Windows programs (.exe) " +
+                            "import with MZ-magic detection and stream to disk up to 512 MB; they " +
+                            "are stored for the experimental PC Compatibility module.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(
+                        onClick = { filePicker.launch(arrayOf("*/*")) },
+                        enabled = !scanning,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.GetApp, contentDescription = null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import files directly")
+                    }
+                }
+            }
+
             item {
                 CardSurface {
                     Text("Game folder", fontWeight = FontWeight.Bold)
@@ -133,50 +207,22 @@ fun ImportsScreen(
                             onClick = {
                                 if (savedUri.isBlank()) return@Button
                                 scanning = true
-                                importedCount = 0; duplicateCount = 0; unsupportedCount = 0; errorCount = 0
-                                results = emptyList()
+                                resetCounters()
                                 scope.launch {
                                     try {
                                         val root = DocumentFile.fromTreeUri(context, android.net.Uri.parse(savedUri))
                                         if (root == null) {
                                             progressText = "Could not open the saved folder — pick it again."
                                         } else {
-                                            val rows = mutableListOf<Triple<String, String, String>>()
                                             withContext(Dispatchers.IO) {
                                                 walkRomTree(root, 0) { doc ->
                                                     val name = doc.name ?: return@walkRomTree
                                                     val ext = name.substringAfterLast('.', "").lowercase()
                                                     if (ext !in RomScanner.knownExtensions) return@walkRomTree
                                                     progressText = "Scanning $name…"
-                                                    if (doc.length() > container.gameRepository.let { 64L * 1024 * 1024 }) {
-                                                        rows += Triple(name, "SKIP", "Over 64 MB cap")
-                                                        return@walkRomTree
-                                                    }
-                                                    val bytes = runCatching {
-                                                        context.contentResolver.openInputStream(doc.uri)?.use { it.readBytes() }
-                                                    }.getOrNull()
-                                                    if (bytes == null) {
-                                                        rows += Triple(name, "ERROR", "Unreadable")
-                                                        return@walkRomTree
-                                                    }
-                                                    val outcome = container.gameRepository.importRomBytes(bytes, name)
-                                                    when {
-                                                        outcome.imported != null -> {
-                                                            importedCount++
-                                                            rows += Triple(name, "OK", outcome.detection.message)
-                                                        }
-                                                        outcome.duplicate -> {
-                                                            duplicateCount++
-                                                            rows += Triple(name, "DUP", "Already in library")
-                                                        }
-                                                        else -> {
-                                                            if (outcome.detection.coreStatus == "UNSUPPORTED" || outcome.detection.coreStatus == "EXPERIMENTAL") unsupportedCount++
-                                                            rows += Triple(name, outcome.detection.coreStatus, outcome.detection.message)
-                                                        }
-                                                    }
+                                                    importOne(doc.uri)
                                                 }
                                             }
-                                            results = rows
                                             progressText = "Scan complete."
                                             refreshStorage()
                                         }
@@ -203,7 +249,7 @@ fun ImportsScreen(
             if (results.isNotEmpty()) {
                 item {
                     CardSurface {
-                        Text("Last scan", fontWeight = FontWeight.Bold)
+                        Text("Last import / scan", fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         InfoRow("Imported", "$importedCount")
                         InfoRow("Duplicates", "$duplicateCount")
@@ -275,9 +321,12 @@ fun ImportsScreen(
 
             item {
                 Text(
-                    "Nexus reads folders through Android's Storage Access Framework with permissions " +
-                        "you grant — no broad storage access, no root required. Commercial ROMs are never " +
-                        "distributed with Nexus; only import files you are legally entitled to use.",
+                    "Nexus reads files and folders through Android's Storage Access Framework with " +
+                        "permissions you grant — no broad storage access, no root required. Large " +
+                        "files stream to disk with incremental CRC checking. Commercial ROMs are never " +
+                        "distributed with Nexus; only import files you are legally entitled to use. " +
+                        "Windows programs import successfully but cannot be executed yet — that is " +
+                        "stated clearly everywhere rather than faked.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -54,6 +54,14 @@ object RomScanner {
         return detectRaw(data, fileName)
     }
 
+    /**
+     * Header-only detection for the streaming import path. [header] is the first chunk of the
+     * file (magic bytes live at fixed offsets, so 64 KB is enough); [fullSize] feeds the
+     * size-based heuristics (e.g. the SNES 512-byte copier-header test).
+     */
+    fun scanHeader(header: ByteArray, fileName: String, fullSize: Long?): ScanResult =
+        detectRaw(header, fileName, fullSize)
+
     private fun isZip(data: ByteArray): Boolean =
         data.size >= 4 && data[0] == 0x50.toByte() && data[1] == 0x4B.toByte()
 
@@ -89,10 +97,11 @@ object RomScanner {
 
     private data class Inner(val name: String, val bytes: ByteArray)
 
-    private fun detectRaw(data: ByteArray, fileName: String): ScanResult {
+    private fun detectRaw(data: ByteArray, fileName: String, fullSize: Long? = null): ScanResult {
         val name = fileName.lowercase()
         val ext = name.substringAfterLast('.', "")
-        val size = data.size.toLong()
+        // [fullSize] is the complete file size when only a header was read (streaming import).
+        val size = fullSize ?: data.size.toLong()
 
         fun result(platformId: String, confidence: String, message: String): ScanResult {
             val status = CoreRegistry.statusOf(platformId)
@@ -107,6 +116,9 @@ object RomScanner {
         }
 
         // ---- Magic bytes ----
+        if (size >= 2 && data[0] == 'M'.code.toByte() && data[1] == 'Z'.code.toByte()) {
+            return result("pc", "MAGIC", "DOS/Windows executable (MZ header).")
+        }
         if (size >= 4 && data[0] == 'N'.code.toByte() && data[1] == 'E'.code.toByte() &&
             data[2] == 'S'.code.toByte() && data[3] == 0x1A.toByte()
         ) {
@@ -157,8 +169,9 @@ object RomScanner {
                 platformId = "pc",
                 coreStatus = CoreStatus.EXPERIMENTAL.name,
                 confidence = "EXTENSION",
-                message = "Windows executable — PC compatibility is experimental. See the PC " +
-                    "Compatibility screen for a real feasibility assessment of this device.",
+                message = "Windows executable — stored for the experimental PC Compatibility " +
+                    "module. Nexus cannot run Windows software directly yet; open the PC " +
+                    "Compatibility screen for this device's real feasibility report.",
                 effectiveName = fileName,
                 effectiveBytes = data,
             )

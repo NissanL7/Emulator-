@@ -135,6 +135,23 @@ class RomScannerTest {
     }
 
     @Test
+    fun `exe detected via MZ magic`() {
+        val bytes = byteArrayOf(0x4D, 0x5A) + ByteArray(2048)
+        val result = RomScanner.scanBytes(bytes, "game.exe")
+        assertEquals("pc", result.platformId)
+        assertEquals("MAGIC", result.confidence)
+        assertEquals("EXPERIMENTAL", result.coreStatus)
+    }
+
+    @Test
+    fun `scanHeader uses full size for snes heuristic`() {
+        val header = ByteArray(64 * 1024)
+        val result = RomScanner.scanHeader(header, "game.smc", 6L * 1024 * 1024 + 512)
+        assertEquals("snes", result.platformId)
+        assertTrue(result.message.contains("copier header"))
+    }
+
+    @Test
     fun `file names are sanitized`() {
         val sanitized = RomScanner.sanitizeFileName("bad:name*here?.ch8")
         assertFalse(sanitized.contains(':'))

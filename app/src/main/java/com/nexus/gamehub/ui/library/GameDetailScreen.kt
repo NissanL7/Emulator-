@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -178,6 +179,13 @@ fun GameDetailScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(if (playable) "Play" else "Core not available")
                     }
+                    if (g.platformId == "pc") {
+                        FilledTonalButton(onClick = { onNavigate(Routes.PC) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.Computer, contentDescription = null, Modifier.height(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open PC Compatibility assessment")
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         FilledTonalButton(onClick = { showNotes = true }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.Edit, contentDescription = null, Modifier.height(16.dp))
@@ -297,6 +305,23 @@ fun GameDetailScreen(
 
 @Composable
 private fun StatusBanner(game: GameEntity) {
+    if (game.platformId == "pc") {
+        Card {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, null, tint = NexusColors.Amber)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Windows program (.exe): imported into your library and stored for the " +
+                        "experimental PC Compatibility module. Nexus cannot execute Windows " +
+                        "software directly yet — use the assessment button below to see what " +
+                        "this device can realistically run.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NexusColors.Amber,
+                )
+            }
+        }
+        return
+    }
     val (text, color) = when (game.coreStatus) {
         "WORKING" -> "Ready — runs on the built-in ${CoreRegistry.displayNameOf(game.platformId)} core." to NexusColors.Green
         "EXPERIMENTAL" -> "Experimental: requires a user-supplied libretro core addon. Launching is disabled until the addon pipeline (Phase 3) is enabled." to NexusColors.Amber
