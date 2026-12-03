@@ -18,26 +18,29 @@ data class InstalledGame(
  */
 class InstalledGames(private val context: Context) {
 
-    fun listGames(): List<InstalledGame> = runCatching {
-        val pm = context.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        pm.queryIntentActivities(intent, 0)
-            .mapNotNull { resolve ->
-                val app = resolve.applicationInfo ?: return@mapNotNull null
-                val isGame = app.category == ApplicationInfo.CATEGORY_GAME
-                if (!isGame) return@mapNotNull null
-                val version = runCatching {
+    fun listGames(): List<InstalledGame> {
+        return runCatching {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolves = pm.queryIntentActivities(intent, 0)
+            val games = mutableListOf<InstalledGame>()
+            for (resolve in resolves) {
+                val app: ApplicationInfo = resolve.applicationInfo ?: continue
+                val category: Int = app.category
+                if (category != ApplicationInfo.CATEGORY_GAME) continue
+                val version: String? = runCatching {
                     pm.getPackageInfo(app.packageName, 0).versionName
                 }.getOrNull()
-                InstalledGame(
+                games += InstalledGame(
                     packageName = app.packageName,
                     label = pm.getApplicationLabel(app).toString(),
                     versionName = version,
                     isGame = true,
                 )
             }
-            .sortedBy { it.label.lowercase() }
-    }.getOrDefault(emptyList())
+            games.sortedBy { it.label.lowercase() }
+        }.getOrDefault(emptyList())
+    }
 
     fun launch(packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false

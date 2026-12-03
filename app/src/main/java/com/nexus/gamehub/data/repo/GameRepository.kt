@@ -123,7 +123,7 @@ class GameRepository(
     suspend fun setCoverFromUri(id: Long, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
-            val dest = File(coversDir, "cover_$id_${System.currentTimeMillis()}.img")
+            val dest = File(coversDir, "cover_${id}_${System.currentTimeMillis()}.img")
             dest.writeBytes(bytes)
             gameDao.setCover(id, dest.absolutePath)
             dest.absolutePath

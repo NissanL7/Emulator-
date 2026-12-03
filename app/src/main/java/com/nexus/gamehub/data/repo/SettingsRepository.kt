@@ -19,7 +19,7 @@ private val Context.nexusDataStore by preferencesDataStore(name = "nexus_setting
  * Global settings (per-game overrides live in the Room DB). Everything is a StateFlow so both
  * UI and non-UI code can read synchronously (.value) or observe.
  */
-class SettingsRepository(context: Context, scope: CoroutineScope) {
+class SettingsRepository(private val context: Context, private val scope: CoroutineScope) {
 
     private object Keys {
         val THEME = intPreferencesKey("theme") // 0 dark, 1 black AMOLED, 2 light

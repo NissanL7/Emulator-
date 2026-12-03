@@ -86,7 +86,7 @@ class RemoteIntegrations(private val context: Context) {
     }
 
     /** OS-reported link bandwidth estimate for the active network (may be null). */
-    fun downstreamKbps(): Long? = runCatching {
+    fun downstreamKbps(): Int? = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         caps?.linkDownstreamBandwidthKbps

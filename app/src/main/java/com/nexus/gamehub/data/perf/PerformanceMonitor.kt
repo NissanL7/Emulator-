@@ -104,7 +104,7 @@ class PerformanceMonitor(private val context: Context) {
 
         val bm = context.getSystemService(BatteryManager::class.java)
         val capacity = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val temp = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_TEMP)
+        val temp = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_TEMPERATURE)
         val current = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
 
         val stat = runCatching { StatFs(context.filesDir.path) }.getOrNull()
