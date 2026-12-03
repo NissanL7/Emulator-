@@ -182,6 +182,9 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
+      - name: Checkout (needed for the inspect dump commit)
+        uses: actions/checkout@v4
+
       - name: Fetch Mobox package-manager script (component source of truth)
         run: |
           mkdir -p mobox
