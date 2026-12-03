@@ -48,6 +48,14 @@ class PcSessionLauncher(private val context: Context) {
         if (missing.isNotEmpty() && installer.installed().strategy == "none") {
             return@withContext StartResult(null, "Runtime pack incomplete — missing: ${missing.joinToString("; ")}")
         }
+        // Self-heal exec bits: java.util.zip drops unix permissions when a pack ZIP is
+        // extracted, and imports made before the import-time repair predate that fix.
+        // Every launch repairs the executable bit of every file the OS must exec —
+        // cheap, idempotent, and covers legacy imports without a re-import.
+        plan.command.forEach { arg ->
+            val f = java.io.File(arg)
+            if (f.isFile) runCatching { f.setExecutable(true, false) }
+        }
         try {
             val process = ProcessBuilder(plan.command).apply {
                 redirectErrorStream(true)
@@ -74,8 +82,13 @@ class PcSessionLauncher(private val context: Context) {
 
             StartResult(Session(process, plan), null)
         } catch (e: Exception) {
-            StartResult(null, "Failed to start the runtime: ${e.message ?: e.javaClass.simpleName}. " +
-                "Verify the pack binaries are Android (bionic) arm64 builds.")
+            val msg = e.message ?: e.javaClass.simpleName
+            val hint = if (msg.contains("Permission denied") || msg.contains("error=13")) {
+                "The executable bit could not be set (exec blocked). Make sure the app is updated, then re-import the pack."
+            } else {
+                "Verify the pack binaries are Android (bionic) arm64 builds."
+            }
+            StartResult(null, "Failed to start the runtime: $msg. $hint")
         }
     }
 
