@@ -173,16 +173,9 @@ fun GameDetailScreen(
                     if (g.platformId == "pc") container.pcRuntimeInstaller.installed() else null
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { onNavigate(Routes.run(g.id)) },
-                        enabled = playable,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (playable) "Play" else "Core not available")
-                    }
                     if (g.platformId == "pc") {
+                        // PC programs have no emulator core — never show the misleading
+                        // "Core not available" placeholder for them.
                         val pcReady = pcComponents?.isLaunchable == true
                         Button(
                             onClick = { onNavigate(Routes.pcConsole(g.id)) },
@@ -196,7 +189,20 @@ fun GameDetailScreen(
                         FilledTonalButton(onClick = { onNavigate(Routes.PC) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.Computer, contentDescription = null, Modifier.height(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Open PC Compatibility assessment")
+                            Text(
+                                if (pcReady) "Open PC Compatibility assessment"
+                                else "Install runtime pack (PC Compatibility)",
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = { onNavigate(Routes.run(g.id)) },
+                            enabled = playable,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (playable) "Play" else "Core not available")
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -205,10 +211,12 @@ fun GameDetailScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Notes")
                         }
-                        FilledTonalButton(onClick = { onNavigate(Routes.gameSettings(g.id)) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.Tune, contentDescription = null, Modifier.height(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Settings")
+                        if (g.platformId != "pc") {
+                            FilledTonalButton(onClick = { onNavigate(Routes.gameSettings(g.id)) }, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Filled.Tune, contentDescription = null, Modifier.height(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Settings")
+                            }
                         }
                     }
                 }
@@ -236,7 +244,8 @@ fun GameDetailScreen(
                 }
             }
 
-            item {
+            // Save states are an emulator-core concept; PC programs have none.
+            if (g.platformId != "pc") item {
                 CardSurface {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Save, null, tint = NexusColors.Violet)
