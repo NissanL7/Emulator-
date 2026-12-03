@@ -3,7 +3,6 @@ package com.nexus.gamehub.ui.controllers
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.InputDevice
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,19 +46,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nexus.gamehub.data.repo.SettingsRepository
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.components.CardSurface
+import com.nexus.gamehub.ui.components.GlobalKeyInput
 import com.nexus.gamehub.ui.components.InfoRow
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.launch
@@ -99,20 +92,18 @@ fun ControllersScreen(
         onDispose { im?.unregisterInputDeviceListener(listener) }
     }
 
-    val focusRequester = remember { FocusRequester() }
-    val remaps = remember(remapsEncoded) { SettingsRepository.parseRemaps(remapsEncoded) }
-
-    val captureHandler: (KeyEvent) -> Boolean = { ev ->
-        if (captureMode && ev.type == KeyEventType.KeyDown) {
-            val code = ev.key.keyCode
-            val updated = remaps + (code to selectedKey)
-            scope.launch { container.settings.setKeyRemaps(SettingsRepository.encodeRemaps(updated)) }
-            lastCaptured = "keyCode $code → CHIP-8 key ${KEY_LABELS[selectedKey]}"
-            captureMode = false
-            true
-        } else {
-            false
+    // Capture-mode: hardware buttons arrive via MainActivity -> GlobalKeyInput.
+    DisposableEffect(captureMode, selectedKey, remapsEncoded) {
+        val remaps = SettingsRepository.parseRemaps(remapsEncoded)
+        GlobalKeyInput.setListener { code, pressed ->
+            if (captureMode && pressed) {
+                val updated = remaps + (code to selectedKey)
+                scope.launch { container.settings.setKeyRemaps(SettingsRepository.encodeRemaps(updated)) }
+                lastCaptured = "keyCode $code → CHIP-8 key ${KEY_LABELS[selectedKey]}"
+                captureMode = false
+            }
         }
+        onDispose { GlobalKeyInput.setListener(null) }
     }
 
     Scaffold(
@@ -196,24 +187,14 @@ fun ControllersScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = {
-                            captureMode = true
-                            focusRequester.requestFocus()
-                        }) { Text(if (captureMode) "Waiting for button…" else "Capture button") }
+                        Button(onClick = { captureMode = true }) {
+                            Text(if (captureMode) "Waiting for button…" else "Capture button")
+                        }
                         OutlinedButton(onClick = {
                             scope.launch { container.settings.setKeyRemaps("") }
                             lastCaptured = "Remaps cleared — defaults restored"
                         }) { Text("Reset to defaults") }
                     }
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .padding(vertical = 4.dp)
-                            .focusRequester(focusRequester)
-                            .focusable()
-                            .onPreviewKeyEvent(captureHandler),
-                    )
                     lastCaptured?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = NexusColors.Green)
                     }

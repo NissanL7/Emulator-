@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.focusable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -64,25 +62,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.nexus.gamehub.core.chip8.Chip8Core
 import com.nexus.gamehub.data.perf.LiveMetrics
+import com.nexus.gamehub.ui.components.GlobalKeyInput
 import com.nexus.gamehub.data.repo.SettingsRepository
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
@@ -136,7 +129,6 @@ fun EmulatorRuntimeScreen(
     val bitmap = remember { Bitmap.createBitmap(Chip8Core.FRAME_W, Chip8Core.FRAME_H, Bitmap.Config.ARGB_8888) }
     val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
     val paint = remember { Paint().apply { isFilterBitmap = false } }
-    val focusRequester = remember { FocusRequester() }
     val rewindBuffer = remember { ArrayDeque<ByteArray>() }
 
     val onColor = NexusColors.Blue.toArgb()
@@ -281,7 +273,6 @@ fun EmulatorRuntimeScreen(
         }
     }
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
     LaunchedEffect(toast) {
         if (toast != null) {
             android.widget.Toast.makeText(context, toast, android.widget.Toast.LENGTH_SHORT).show()
@@ -303,25 +294,16 @@ fun EmulatorRuntimeScreen(
         }.getOrNull()
     }
 
-    // ---- Input mapping ----
-    val defaultKb = remember { SettingsRepository.defaultKeyboardMap() }
-    val defaultGp = remember { SettingsRepository.defaultGamepadMap() }
-    val remaps = remember(remapsEncoded) { SettingsRepository.parseRemaps(remapsEncoded) }
-    val keyHandler: (KeyEvent) -> Boolean = { ev ->
-        val c = core
-        val chipKey = remaps[ev.key.keyCode]
-            ?: defaultGp[ev.key.keyCode]
-            ?: defaultKb[ev.key.keyCode]
-        if (c != null && chipKey != null) {
-            when (ev.type) {
-                KeyEventType.KeyDown -> c.setKey(chipKey, true)
-                KeyEventType.KeyUp -> c.setKey(chipKey, false)
-                else -> {}
-            }
-            true
-        } else {
-            false
+    // ---- Input mapping (hardware keys arrive via MainActivity -> GlobalKeyInput) ----
+    DisposableEffect(remapsEncoded, core) {
+        val defaultKb = SettingsRepository.defaultKeyboardMap()
+        val defaultGp = SettingsRepository.defaultGamepadMap()
+        val remaps = SettingsRepository.parseRemaps(remapsEncoded)
+        GlobalKeyInput.setListener { keyCode, pressed ->
+            val chipKey = remaps[keyCode] ?: defaultGp[keyCode] ?: defaultKb[keyCode]
+            if (chipKey != null) core?.setKey(chipKey, pressed)
         }
+        onDispose { GlobalKeyInput.setListener(null) }
     }
 
     // ---- Touch layout persistence ----
@@ -372,10 +354,7 @@ fun EmulatorRuntimeScreen(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(8.dp)
-                    .onPreviewKeyEvent(keyHandler)
-                    .focusRequester(focusRequester)
-                    .focusable(),
+                    .padding(8.dp),
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     frameTick // state read: redraw every rendered frame
@@ -572,6 +551,7 @@ private fun Chip8Pad(
     onOffsetsChanged: (Map<Int, Offset>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val densityScale = LocalDensity.current.density
     BoxWithConstraints(modifier.height(230.dp)) {
         val cellW = maxWidth / 4
         val cellH = maxHeight / 4
@@ -579,18 +559,18 @@ private fun Chip8Pad(
             val row = index / 4
             val col = index % 4
             val delta = offsets[index] ?: Offset.Zero
-            var drag by remember(index, editing) { mutableStateOf(delta) }
+            val dragState = remember(index, editing) { mutableStateOf(delta) }
+            val drag = dragState.value
             val keyWidth = cellW * 0.86f * scale
             val keyHeight = cellH * 0.72f * scale
+            // Vanilla Dp math: base grid position + drag delta converted from px to Dp.
+            val offX = col * cellW + 8.dp + (drag.x / densityScale).dp
+            val offY = row * cellH + 6.dp + (drag.y / densityScale).dp
 
             Box(
                 Modifier
-                    .offset {
-                        val px = (col * cellW + 8.dp).toPx() + drag.x
-                        val py = (row * cellH + 6.dp).toPx() + drag.y
-                        IntOffset(px.roundToInt(), py.roundToInt())
-                    }
-                    .size(keyWidth, keyHeight)
+                    .offset(x = offX, y = offY)
+                    .size(width = keyWidth, height = keyHeight)
                     .background(
                         color = if (editing) NexusColors.Violet.copy(alpha = 0.30f) else NexusColors.Blue.copy(alpha = opacity),
                         shape = MaterialTheme.shapes.small,
@@ -599,8 +579,8 @@ private fun Chip8Pad(
                         if (editing) {
                             detectDragGestures(
                                 onDrag = { _, dragAmount ->
-                                    drag += dragAmount
-                                    onOffsetsChanged(offsets + (index to drag))
+                                    dragState.value = dragState.value + dragAmount
+                                    onOffsetsChanged(offsets + (index to dragState.value))
                                 },
                             )
                         } else {

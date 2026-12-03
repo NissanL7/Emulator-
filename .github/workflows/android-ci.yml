@@ -37,25 +37,15 @@ jobs:
         if: failure()
         run: |
           cat gradle-output.log gradle-output2.log 2>/dev/null > combined.log || true
-          grep -aE "^e: |^error:|FAILURE: Build failed|Caused by:|> Task .* FAILED|Execution failed for task" combined.log | tail -60 > fails.txt || true
-          echo "===== failure lines ====="
+          grep -a -A6 "^e: " combined.log | head -160 > fails.txt || true
+          echo "===== failure context ====="
           cat fails.txt || true
-          tac fails.txt | head -25 | tac | while IFS= read -r line; do
-            safe=$(echo "$line" | cut -c1-600 | tr '"' "'")
-            echo "::error::$safe"
-          done
-          # SDK ground truth: which android.jar does CI compile against?
-          JAR="$ANDROID_HOME/platforms/android-34/android.jar"
-          {
-            echo "ANDROID_HOME=$ANDROID_HOME"
-            ls -la "$ANDROID_HOME/platforms/" 2>/dev/null
-            ls -la "$JAR" 2>/dev/null
-            sha256sum "$JAR" 2>/dev/null
-            mkdir -p /tmp/jarcheck && cd /tmp/jarcheck
-            unzip -o -q "$JAR" "android/util/DisplayMetrics.class" "android/app/ActivityManager*" "android/content/pm/ResolveInfo.class" 2>/dev/null
-            python3 -c "import pathlib; p1=pathlib.Path('android/util/DisplayMetrics.class'); p2=pathlib.Path('android/app/ActivityManager\$MemoryInfo.class'); p3=pathlib.Path('android/content/pm/ResolveInfo.class'); print('refreshRate:', 'YES' if p1.exists() and b'refreshRate' in p1.read_bytes() else 'MISSING'); print('isLowMemory:', 'YES' if p2.exists() and b'isLowMemory' in p2.read_bytes() else 'MISSING'); print('applicationInfo:', 'YES' if p3.exists() and b'applicationInfo' in p3.read_bytes() else 'MISSING')"
-          ) >> fails.txt 2>&1 || true
-          # Full log into the repo so it is readable without the log CDN
+          awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>380) line=substr(line,1,380); print "::error::" line }' fails.txt | awk 'NR<=25' || true
+
+      - name: Dump full log into repo
+        if: failure()
+        continue-on-error: true
+        run: |
           tail -c 200000 combined.log > ci-log.txt || true
           git config user.email "ci@nexus.local"
           git config user.name "CI Logger"
