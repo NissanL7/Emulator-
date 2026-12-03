@@ -226,24 +226,21 @@ class PcRuntimePackTest {
             val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             val plan = PcRuntimePack.buildLaunchPlan(c, exe.absolutePath, "/prefix")
-            // Loader execed as a GUEST path (root mapping resolves it to the real ELF),
-            // then --library-path, then box64 via the Termux mirror path.
-            val loaderIdx = plan.command.indexOf("/lib/ld-linux-aarch64.so.1")
-            assertTrue("guest loader path must be the execed program", loaderIdx > 0)
-            assertEquals("--library-path", plan.command[loaderIdx + 1])
-            assertTrue(plan.command[loaderIdx + 2].contains("/lib"))
-            val afterLib = plan.command[loaderIdx + 3]
-            assertTrue(
-                "box64 must follow the library path, got: $afterLib",
-                afterLib == "/data/data/com.termux/files/usr/glibc/bin/box64",
-            )
+            // Mobox-exact: box64 is the FIRST program (proot's PT_INTERP machinery maps its
+            // interp via the mirror bind); NO explicit loader in argv (device-verbose-proven:
+            // direct exec of the loader file ENOENTs on-device even as a verified ELF).
+            val box64Idx = plan.command.indexOf("/data/data/com.termux/files/usr/glibc/bin/box64")
+            assertTrue("box64 mirror path must be the execed program", box64Idx > 0)
+            assertEquals("--kill-on-exit", plan.command[box64Idx - 1])
             // proot stops option parsing at the first non-option: EVERY bind must precede it.
             // NO identity binds — device-verbose-proven: -b rootfs:rootfs collides with -R's
             // own root mapping and REPLACES it, leaving the guest "/" unmapped.
             val rsCanon = File(tmp, "rootfs").canonicalPath.trimEnd('/')
             assertFalse("identity rootfs bind must not exist", plan.command.contains("$rsCanon:$rsCanon"))
-            assertTrue(plan.command.subList(0, loaderIdx).contains("-b"))
-            assertTrue("no -b may appear after the command starts", plan.command.drop(loaderIdx).none { it == "-b" })
+            assertFalse("no loader-first chain", plan.command.contains("--library-path"))
+            assertFalse("no loader arg", plan.command.contains("/lib/ld-linux-aarch64.so.1"))
+            assertTrue(plan.command.subList(0, box64Idx).contains("-b"))
+            assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })
             assertEquals("1", plan.environment["PROOT_NO_SECCOMP"])
             assertEquals("2", plan.environment["PROOT_VERBOSE"])
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))

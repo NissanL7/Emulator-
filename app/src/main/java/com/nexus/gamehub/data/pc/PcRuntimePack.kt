@@ -427,21 +427,14 @@ object PcRuntimePack {
                     warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
                 }
                 cmd.add("--kill-on-exit")
-                // Exec the guest loader as a GUEST path: the root mapping resolves it to the
-                // verified real ELF in <rootfs>/lib. The loader then loads box64 IN-PROCESS
-                // with an explicit --library-path, sidestepping box64's own PT_INTERP which
-                // points at a Termux-only path.
-                val loaderGuest = guestPath(components.guestLoaderPath)
-                if (loaderGuest != null) {
-                    cmd.add(loaderGuest)
-                    cmd.add("--library-path")
-                    cmd.add(
-                        listOf("/lib", "/lib64", "/usr/lib", "/usr/lib64")
-                            .filter { components.rootfsPath?.let { rs -> File(rs, it.removePrefix("/")) }?.isDirectory == true }
-                            .plus("$termuxGlibc/lib")
-                            .joinToString(":"),
-                    )
-                }
+                // Mobox-exact: exec BOX64 first via its mirror path. box64 is glibc-linked
+                // (PT_INTERP = the Termux loader path); proot's own PT_INTERP machinery
+                // intercepts that exec, translates the interp through the mirror bind to
+                // the real ELF loader in <rootfs>/lib, and maps it with its embedded
+                // loader — the exact mechanism Mobox runs on devices. Device-verbose-proven:
+                // DIRECT exec of the loader file itself fails with ENOENT on this kernel
+                // even though the file is a verified real ELF (two path forms tried), so
+                // loader-first chains are dead ends; proot's loader path is the proven one.
                 box64Exec?.let { cmd.add(it) }
                 cmd.add(wineGuest)
                 cmd.add("/nexusrom/" + exe.name)
@@ -466,7 +459,7 @@ object PcRuntimePack {
                 warnings += "pack-check: loader=${probe(components.guestLoaderPath)}"
                 warnings += "pack-check: box64=${probe(components.box64Path)}"
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
-                warnings += "pack-check: PROOT_NO_SECCOMP=1 (classic ptrace tracing), binds precede command, guest-absolute argv"
+                warnings += "pack-check: PROOT_NO_SECCOMP=1, guest-absolute argv, box64-first (Mobox parity: proot maps box64's interp via its own loader)"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
                 LaunchPlan(cmd, env, "proot", warnings)
             }
