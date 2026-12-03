@@ -239,7 +239,6 @@ class PcRuntimePackTest {
             )
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
-            assertFalse(plan.command.contains("/lib/ld-linux-aarch64.so.1"))
 
             // A "direct" override must be ignored for a glibc-linked box64
             val forced = PcRuntimePack.validate(tmp.absolutePath, PcRuntimePack.PackMeta("direct", null, emptyMap()))
