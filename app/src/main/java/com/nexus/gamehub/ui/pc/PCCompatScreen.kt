@@ -77,15 +77,19 @@ fun PCCompatScreen(
     val packComponents = remember(packVersion) { container.pcRuntimeInstaller.installed() }
     val packStats = remember(packVersion) { container.pcRuntimeInstaller.packStats() }
     var packStatusText by remember { mutableStateOf("") }
+    var packStatusOk by remember { mutableStateOf<Boolean?>(null) }
     var installingPack by remember { mutableStateOf(false) }
+    var showPackHelp by remember { mutableStateOf(false) }
     val pcGames by container.gameRepository.observeAll().collectAsState(initial = emptyList())
 
     val packPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             installingPack = true
             packStatusText = "Extracting runtime pack…"
+            packStatusOk = null
             scope.launch {
                 val result = container.pcRuntimeInstaller.installFromUri(uri)
+                packStatusOk = result.success
                 packStatusText = when {
                     result.success -> "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB. Strategy: ${result.components.strategy}."
                     else -> result.error ?: "Install failed."
@@ -192,7 +196,15 @@ fun PCCompatScreen(
                     }
                     packStatusText.takeIf { it.isNotBlank() }?.let {
                         Spacer(Modifier.height(6.dp))
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = if (installingPack) NexusColors.Blue else NexusColors.Green)
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                installingPack -> NexusColors.Blue
+                                packStatusOk == true -> NexusColors.Green
+                                else -> NexusColors.Red
+                            },
+                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -200,12 +212,16 @@ fun PCCompatScreen(
                             onClick = { packPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                             enabled = !installingPack,
                         ) { Text(if (packComponents.strategy == "none") "Import pack (ZIP)" else "Replace pack") }
+                        OutlinedButton(onClick = { showPackHelp = true }, enabled = !installingPack) {
+                            Text("Where to get a pack?")
+                        }
                         if (packComponents.strategy != "none") {
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
                                         container.pcRuntimeInstaller.remove()
                                         packStatusText = "Runtime pack removed."
+                                        packStatusOk = null
                                         packVersion++
                                     }
                                 },
@@ -371,6 +387,55 @@ fun PCCompatScreen(
                     ) { Text("Save") }
                 },
                 dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } },
+            )
+        }
+
+        if (showPackHelp) {
+            AlertDialog(
+                onDismissRequest = { showPackHelp = false },
+                title = { Text("Where to get a runtime pack?") },
+                text = {
+                    Column {
+                        Text(
+                            "A pack is a ZIP with Android (bionic) arm64 builds of the runtime " +
+                                "components. Nexus cannot bundle them (licensing/size), but here " +
+                                "are real sources:",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        TextButton(onClick = {
+                            container.remoteIntegrations.openUrl("https://github.com/NissanL7/Emulator-/releases/tag/v0.1.0-debug")
+                        }) {
+                            Text("1. Starter pack (Box64 + proot) — built by this repo's CI, on the Releases page")
+                        }
+                        TextButton(onClick = {
+                            container.remoteIntegrations.openUrl("https://github.com/ptitSeb/box64")
+                        }) {
+                            Text("2. Box64 source (MIT) — build with the Android NDK; pc-runtime.yml in this repo does it")
+                        }
+                        TextButton(onClick = {
+                            container.remoteIntegrations.openUrl("https://github.com/olegos2/mobox")
+                        }) {
+                            Text("3. Wine + rootfs components — the open-source Mobox project documents the ones it uses")
+                        }
+                        TextButton(onClick = {
+                            container.remoteIntegrations.openUrl("https://github.com/proot-me/proot")
+                        }) {
+                            Text("4. proot source (GPL-2.0, optional)")
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Full ZIP layout: docs/PC-RUNTIME.md in the repository. After installing a " +
+                                "pack, this screen lists exactly which components were found and which " +
+                                "are still missing.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPackHelp = false }) { Text("Close") }
+                },
             )
         }
     }

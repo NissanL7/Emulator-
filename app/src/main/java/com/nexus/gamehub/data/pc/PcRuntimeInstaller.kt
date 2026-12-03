@@ -41,7 +41,11 @@ class PcRuntimeInstaller(private val context: Context) {
             var fileCount = 0
             try {
                 val input = context.contentResolver.openInputStream(uri)
-                    ?: return@withContext InstallResult(false, notLaunchable(), "Could not open the selected ZIP.", 0, 0)
+                    ?: return@withContext InstallResult(
+                        false, notLaunchable(),
+                        "Could not open the selected file (${describeUri(uri)}). Pick the runtime pack ZIP you downloaded.",
+                        0, 0,
+                    )
 
                 ZipInputStream(input.buffered()).use { zip ->
                     while (true) {
@@ -157,6 +161,23 @@ class PcRuntimeInstaller(private val context: Context) {
     }
 
     private fun notLaunchable() = PcRuntimePack.Components(null, null, null, null, null, "none")
+
+    /** Human-readable "name, size" description of a SAF document for error messages. */
+    private fun describeUri(uri: Uri): String {
+        val name = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment ?: "selected file"
+        val size = runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                if (idx >= 0 && c.moveToFirst() && !c.isNull(idx)) c.getLong(idx) else null
+            }
+        }.getOrNull()
+        return if (size != null) "\"$name\", ${size / (1024 * 1024)} MB" else "\"$name\""
+    }
 
     companion object {
         const val MAX_FILE_BYTES: Long = 768L * 1024 * 1024

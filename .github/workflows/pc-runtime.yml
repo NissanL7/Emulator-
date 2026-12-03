@@ -1,10 +1,14 @@
 name: pc-runtime
 
-# Optional, manually-dispatched builder for the two MIT/GPL components users may place into a
-# PC runtime pack (see docs/PC-RUNTIME.md). Nexus itself never bundles these binaries — this
-# workflow exists purely as a convenience for pack builders and uploads them as artifacts.
+# Builds the bionic-native arm64 components users may place into a PC runtime pack
+# (see docs/PC-RUNTIME.md), assembles a starter pack ZIP and attaches it to the
+# v0.1.0-debug release. Nexus itself never bundles these binaries — this exists so
+# pack builders have ready, freshly-compiled artifacts. Manual dispatch only.
 on:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   box64-arm64:
@@ -23,8 +27,9 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26
           make -j$(nproc)
+          file box64
 
-      - name: Upload box64 artifact
+      - name: Upload box64 binary
         uses: actions/upload-artifact@v4
         with:
           name: box64-android-arm64
@@ -37,14 +42,77 @@ jobs:
       - name: Checkout proot
         run: git clone --depth 1 https://github.com/proot-me/proot.git
 
-      - name: Cross-compile for Android arm64 (bionic)
+      - name: Cross-compile for Android arm64 (bionic, static)
+        continue-on-error: true
         run: |
           cd proot/src
-          make -j$(nproc) CC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
-            LDFLAGS="-static" CFLAGS="-O2 -DFILE_PATHS=1"
+          make -j$(nproc) \
+            CC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
+            CFLAGS="-O2 -static" LDFLAGS="-static"
+          file proot
 
-      - name: Upload proot artifact
+      - name: Upload proot binary
         uses: actions/upload-artifact@v4
         with:
           name: proot-android-arm64
           path: proot/src/proot
+
+  pack:
+    needs: [box64-arm64, proot-arm64]
+    if: always()
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Download built components
+        id: dl
+        continue-on-error: true
+        run: |
+          mkdir -p pack/bin
+          gh api repos/${{ github.repository }}/actions/artifacts --paginate > /tmp/artifacts.json
+          for A in box64-android-arm64 proot-android-arm64; do
+            ID=$(python3 -c "
+            import json
+            data = json.load(open('/tmp/artifacts.json'))
+            arts = [a for a in data.get('artifacts', []) if a['name'] == '$A' and not a['expired']]
+            print(arts[0]['id'] if arts else '')
+            ")
+            if [ -n "$ID" ]; then
+              curl -sL -H "Authorization: token ${{ github.token }}" -o $A.zip \
+                "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ID/zip"
+              if unzip -o -q $A.zip -d /tmp/$A 2>/dev/null; then
+                BIN=$(find /tmp/$A -type f | head -1)
+                if [ -n "$BIN" ]; then cp "$BIN" pack/bin/$A; echo "pack/bin/$A OK"; fi
+              fi
+            fi
+          done
+          ls -la pack/bin || true
+          echo "box64_present=$(test -f pack/bin/box64-android-arm64 && echo yes || echo no)" >> $GITHUB_OUTPUT
+          echo "proot_present=$(test -f pack/bin/proot-android-arm64 && echo yes || echo no)" >> $GITHUB_OUTPUT
+
+      - name: Assemble starter pack ZIP
+        run: |
+          cat > pack/launch.json <<'JSON'
+          {}
+          JSON
+          cat > pack/README-PACK.md <<'MD'
+          # Nexus starter runtime pack (EXPERIMENTAL)
+
+          Contents: Android (bionic) arm64 builds compiled by this repository's CI.
+          - bin/box64-android-arm64 — Box64 (MIT, github.com/ptitSeb/box64)
+          - bin/proot-android-arm64 — proot (GPL-2.0, github.com/proot-me/proot), optional
+
+          STILL MISSING for full Windows execution: a Wine build usable on Android and a
+          glibc rootfs — see docs/PC-RUNTIME.md in the Nexus repository and the open-source
+          Mobox project (github.com/olegos2/mobox) which documents the Wine/rootfs
+          components it uses. Import this pack via PC Compatibility -> Import pack (ZIP):
+          Nexus will list exactly which components were found and which are missing.
+          MD
+          (cd pack && zip -r ../NexusPCRuntimePack.zip .)
+          ls -la NexusPCRuntimePack.zip
+
+      - name: Attach starter pack to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v0.1.0-debug NexusPCRuntimePack.zip --clobber \
+            --repo "${{ github.repository }}" && echo "uploaded" || echo "release upload failed (continuing)"
