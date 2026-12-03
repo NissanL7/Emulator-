@@ -89,7 +89,7 @@ jobs:
           Debug-signed: sideload by allowing 'Install unknown apps' for your browser or file manager."
           fi
           gh release upload v0.1.0-debug NexusGameHub-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit v0.1.0-debug --repo "$GITHUB_REPOSITORY" --latest
+          gh release edit v0.1.0-debug --repo "$GITHUB_REPOSITORY" --latest --draft=false
 
       - name: Upload unit test results
         if: always()

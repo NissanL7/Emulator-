@@ -105,24 +105,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p pack/bin
-          gh api repos/${{ github.repository }}/actions/artifacts --paginate > /tmp/artifacts.json
+          # Native same-run artifact download (far more reliable than API+curl+unzip)
+          gh run download "$GITHUB_RUN_ID" --repo "${{ github.repository }}" --dir /tmp/dl 2>/tmp/dl-err.log \
+            || echo "::warning::gh run download failed: $(tail -3 /tmp/dl-err.log | tr '\n' ' ')"
+          echo "::warning::downloaded: $(find /tmp/dl -type f 2>/dev/null | tr '\n' ' ' | cut -c1-200)"
           for A in box64-android-arm64 proot-android-arm64; do
-            ID=$(python3 -c "
-            import json
-            data = json.load(open('/tmp/artifacts.json'))
-            arts = [a for a in data.get('artifacts', []) if a['name'] == '$A' and not a['expired']]
-            print(arts[0]['id'] if arts else '')
-            ")
-            [ -n "$ID" ] || { echo "artifact $A not found"; continue; }
-            curl -sL -H "Authorization: token ${{ github.token }}" -o $A.zip \
-              "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ID/zip"
-            unzip -o -q $A.zip -d /tmp/$A || { echo "unzip $A failed"; continue; }
+            SRC="/tmp/dl/$A"
             NAME=$(echo $A | cut -d- -f1)
-            MAIN=$(find /tmp/$A -type f -name "$NAME" | head -1)
-            [ -n "$MAIN" ] || MAIN=$(find /tmp/$A -type f | head -1)
+            MAIN=$(find "$SRC" -type f -name "$NAME" 2>/dev/null | head -1)
+            [ -n "$MAIN" ] || MAIN=$(find "$SRC" -type f 2>/dev/null | head -1)
+            [ -n "$MAIN" ] || { echo "::warning::no binary found for $A"; continue; }
             cp "$MAIN" pack/bin/$NAME
             # companion files (proot loader, etc.) live next to the binary
-            find /tmp/$A -type f ! -name "$NAME" -exec cp {} pack/bin/ \; || true
+            find "$SRC" -type f ! -name "$NAME" -exec cp {} pack/bin/ \; 2>/dev/null || true
             echo "pack/bin/$NAME OK"
           done
           ls -la pack/bin || true
