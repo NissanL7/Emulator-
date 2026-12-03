@@ -7,6 +7,10 @@ on:
       - "ci-log.txt"
   workflow_dispatch:
 
+concurrency:
+  group: release-assets
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -68,21 +72,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk NexusGameHub-debug.apk
-          gh release delete v0.1.0-debug --yes --cleanup-tag 2>/dev/null || true
-          gh release create v0.1.0-debug NexusGameHub-debug.apk \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Nexus Game Hub — debug build" \
-            --target "$GITHUB_SHA" \
-            --latest \
-            --notes "Debug build, Android 8.0+ (arm64). All unit tests green on CI.
+          gh release view v0.1.0-debug --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create v0.1.0-debug \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Nexus Game Hub — debug build" \
+              --notes "Debug build, Android 8.0+ (arm64). All unit tests green on CI.
 
           - CHIP-8/SCHIP emulator core (original Kotlin implementation)
           - Game library, SAF import (incl. Windows .exe, streamed up to 512 MB)
           - Experimental PC runtime pipeline (user-supplied Box64/Wine/proot pack — see docs/PC-RUNTIME.md)
           - Controllers, touchscreen layouts, performance dashboard, remote-play integrations
 
-          Debug-signed: sideload by allowing 'Install unknown apps' for your browser or file manager." \
-          || gh release upload v0.1.0-debug NexusGameHub-debug.apk --clobber
+          Debug-signed: sideload by allowing 'Install unknown apps' for your browser or file manager."
+          gh release upload v0.1.0-debug NexusGameHub-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit v0.1.0-debug --repo "$GITHUB_REPOSITORY" --latest
 
       - name: Upload unit test results
         if: always()

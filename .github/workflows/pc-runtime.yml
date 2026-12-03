@@ -13,6 +13,10 @@ on:
     paths:
       - ".github/workflows/pc-runtime.yml"
 
+concurrency:
+  group: release-assets
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -67,23 +71,26 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - name: Checkout proot
-        run: git clone --depth 1 https://github.com/proot-me/proot.git
-
-      - name: Cross-compile for Android arm64 (bionic, static)
-        continue-on-error: true
+      - name: Fetch prebuilt Android proot (green-green-avk/build-proot-android, MIT; proot GPL-2.0, static talloc)
         run: |
-          cd proot/src
-          make -j$(nproc) \
-            CC="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
-            CFLAGS="-O2 -static" LDFLAGS="-static"
-          file proot
+          mkdir -p proot-pkg proot-bin
+          curl -fsSL https://raw.githubusercontent.com/green-green-avk/build-proot-android/master/packages/proot-android-aarch64.tar.gz -o proot-pkg/proot.tar.gz
+          tar xzf proot-pkg/proot.tar.gz -C proot-pkg
+          echo "=== tarball tree ==="
+          find proot-pkg -type f | head -20
+          BIN=$(find proot-pkg -type f -name proot | head -1)
+          test -n "$BIN" || { echo "::error::proot binary not found in tarball"; exit 1; }
+          file "$BIN" || true
+          # proot resolves its (unbundled) loader next to itself; keep companion files beside the binary
+          cp "$BIN" proot-bin/proot
+          find proot-pkg -type f ! -name proot -exec cp {} proot-bin/ \; || true
+          ls -la proot-bin
 
       - name: Upload proot binary
         uses: actions/upload-artifact@v4
         with:
           name: proot-android-arm64
-          path: proot/src/proot
+          path: proot-bin/
 
   pack:
     needs: [box64-arm64, proot-arm64]
@@ -94,6 +101,8 @@ jobs:
       - name: Download built components
         id: dl
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p pack/bin
           gh api repos/${{ github.repository }}/actions/artifacts --paginate > /tmp/artifacts.json
@@ -104,14 +113,17 @@ jobs:
             arts = [a for a in data.get('artifacts', []) if a['name'] == '$A' and not a['expired']]
             print(arts[0]['id'] if arts else '')
             ")
-            if [ -n "$ID" ]; then
-              curl -sL -H "Authorization: token ${{ github.token }}" -o $A.zip \
-                "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ID/zip"
-              if unzip -o -q $A.zip -d /tmp/$A 2>/dev/null; then
-                BIN=$(find /tmp/$A -type f | head -1)
-                if [ -n "$BIN" ]; then cp "$BIN" pack/bin/$A; echo "pack/bin/$A OK"; fi
-              fi
-            fi
+            [ -n "$ID" ] || { echo "artifact $A not found"; continue; }
+            curl -sL -H "Authorization: token ${{ github.token }}" -o $A.zip \
+              "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ID/zip"
+            unzip -o -q $A.zip -d /tmp/$A || { echo "unzip $A failed"; continue; }
+            NAME=$(echo $A | cut -d- -f1)
+            MAIN=$(find /tmp/$A -type f -name "$NAME" | head -1)
+            [ -n "$MAIN" ] || MAIN=$(find /tmp/$A -type f | head -1)
+            cp "$MAIN" pack/bin/$NAME
+            # companion files (proot loader, etc.) live next to the binary
+            find /tmp/$A -type f ! -name "$NAME" -exec cp {} pack/bin/ \; || true
+            echo "pack/bin/$NAME OK"
           done
           ls -la pack/bin || true
           N=$(ls pack/bin 2>/dev/null | wc -l)
@@ -126,9 +138,11 @@ jobs:
           cat > pack/README-PACK.md <<'MD'
           # Nexus starter runtime pack (EXPERIMENTAL)
 
-          Contents: Android (bionic) arm64 builds compiled by this repository's CI.
-          - bin/box64-android-arm64 — Box64 (MIT, github.com/ptitSeb/box64)
-          - bin/proot-android-arm64 — proot (GPL-2.0, github.com/proot-me/proot), optional
+          Contents: Android (bionic) arm64 builds assembled by this repository's CI.
+          - bin/box64 — Box64 (MIT, github.com/ptitSeb/box64), compiled with ANDROID=ON + ARM_DYNAREC
+          - bin/proot — proot (GPL-2.0, github.com/proot-me/proot), prebuilt by
+            github.com/green-green-avk/build-proot-android (build scripts MIT), statically
+            linked with libtalloc
 
           STILL MISSING for full Windows execution: a Wine build usable on Android and a
           glibc rootfs. The open-source Mobox project (github.com/olegos2/mobox) documents
