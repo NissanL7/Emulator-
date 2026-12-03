@@ -217,7 +217,10 @@ object RomScanner {
     fun titleFromFileName(fileName: String): String {
         val base = fileName.substringBeforeLast('.')
         val spaced = base.replace(Regex("[_.\\-]+"), " ").trim()
-        return if (spaced.isEmpty()) fileName else spaced
+        if (spaced.isEmpty()) return fileName
+        return spaced.split(" ").joinToString(" ") { word ->
+            if (word.isEmpty()) word else word[0].uppercaseChar() + word.substring(1)
+        }
     }
 
     fun sanitizeFileName(name: String): String =
