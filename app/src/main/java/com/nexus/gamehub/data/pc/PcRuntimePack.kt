@@ -219,16 +219,18 @@ object PcRuntimePack {
             // binary's ELF machine type (x86_64 Wine = Mobox-style, aarch64 Wine = native
             // glibc build), falling back to a combined search path.
             val wineArch = elfArch(readHeader(File(components.winePath)))
-            val (primaryDirs, fallbackDirs) = when (wineArch) {
+            // Arch-pure search path: box64 must not find a libc of the WRONG arch (and
+            // bionic-targeted box64 builds emulate libc themselves — a guest libc.so.6 in
+            // the path triggers an unsupported glibc-wrapping path). Only dirs matching the
+            // wine binary's own architecture are listed.
+            val dirs = when (wineArch) {
                 ElfArch.X86_64 ->
-                    "$it/usr/lib/x86_64-linux-gnu:$it/usr/lib64:$it/usr/lib:$it/lib/x86_64-linux-gnu:$it/lib" to
-                        "$it/usr/lib/aarch64-linux-gnu:$it/lib/aarch64-linux-gnu"
+                    listOf("$it/usr/lib/x86_64-linux-gnu", "$it/usr/lib64", "$it/usr/lib", "$it/lib/x86_64-linux-gnu", "$it/lib")
                 ElfArch.AARCH64 ->
-                    "$it/usr/lib/aarch64-linux-gnu:$it/usr/lib:$it/lib/aarch64-linux-gnu:$it/lib" to
-                        "$it/usr/lib/x86_64-linux-gnu:$it/lib/x86_64-linux-gnu"
-                else -> "$it/usr/lib:$it/lib" to ""
+                    listOf("$it/usr/lib/aarch64-linux-gnu", "$it/usr/lib", "$it/lib/aarch64-linux-gnu", "$it/lib")
+                else -> listOf("$it/usr/lib", "$it/lib")
             }
-            val combined = if (fallbackDirs.isBlank()) primaryDirs else "$primaryDirs:$fallbackDirs"
+            val combined = dirs.joinToString(":")
             // Wine's own helper libs (lib/wine/...) live next to the binary — add them when
             // present AND contained in the rootfs (never leak host-side dirs into the search path).
             val rootfsCanonical = File(it).canonicalPath.trimEnd('/')

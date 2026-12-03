@@ -122,7 +122,7 @@ class PcRuntimePackTest {
             )
             val x86Ld = x86Plan.environment["BOX64_LD_LIBRARY_PATH"] ?: ""
             assertTrue(x86Ld.trim().split(":").first().contains("x86_64-linux-gnu"))
-            assertTrue(x86Ld.contains("aarch64-linux-gnu")) // fallback kept
+            assertFalse(x86Ld.contains("aarch64")) // arch-pure: wrong-arch libs break box64's libc detection
 
             val armPlan = PcRuntimePack.buildLaunchPlan(
                 PcRuntimePack.Components(null, "/box64", wineArm.absolutePath, rootfs.absolutePath, null, "direct"),
@@ -130,6 +130,7 @@ class PcRuntimePackTest {
             )
             val armLd = armPlan.environment["BOX64_LD_LIBRARY_PATH"] ?: ""
             assertTrue(armLd.startsWith(wineArm.parentFile.resolve("../lib/wine").canonicalPath))
+            assertFalse(armLd.contains("x86_64"))
         } finally {
             exe.delete(); wineX86.delete()
         }

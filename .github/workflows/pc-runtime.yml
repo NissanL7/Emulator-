@@ -337,26 +337,19 @@ jobs:
           done
           # Prefer Mobox's pinned box64: the build proven against their wine+rootfs.
           # Our mainline build hit "Global Symbol __libc_start_main not found" with wine.
-          MOBOX_BOX64=$(find extracted/boxpkg-* -type f -name box64 2>/dev/null | sort | tail -1)
-          [ -n "$MOBOX_BOX64" ] || MOBOX_BOX64=$(find extracted -type f -name box64 2>/dev/null | head -1)
+          MOBOX_BOX64=$(find extracted/*/glibc/bin -maxdepth 1 -type f -name box64 2>/dev/null | head -1)
+          [ -n "$MOBOX_BOX64" ] || MOBOX_BOX64=$(find extracted/boxpkg-* -type f -name box64 2>/dev/null | sort | tail -1)
           if [ -n "$MOBOX_BOX64" ]; then
             echo "::notice::replacing box64 with Mobox-pinned build: $MOBOX_BOX64 ($(file -b "$MOBOX_BOX64" | cut -c1-60))"
             cp -f "$MOBOX_BOX64" pack/bin/box64
           else
             echo "::warning::no Mobox box64 found — keeping our mainline build"
           fi
-          # x86_64 glibc libs from the inner bundles (the exact set Mobox pairs with its box64)
-          XLIBC=$(find extracted/boxpkg-* -path "*x86_64*" -name "libc.so.6" 2>/dev/null | head -1)
-          if [ -n "$XLIBC" ]; then
-            LDIR=$(dirname "$XLIBC")
-            mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu
-            cp -a "$LDIR/." pack/rootfs/usr/lib/x86_64-linux-gnu/
-            echo "::notice::x86_64 glibc from Mobox bundle ($LDIR):"
-            strings "$XLIBC" 2>/dev/null | grep -m1 "GNU C Library" || true
-            echo "::notice::rootfs x86_64 libc now: $(find pack/rootfs -path '*x86_64*' -name 'libc.so.6' | tr '\n' ' ')"
-          else
-            echo "::warning::no x86_64 libc.so.6 in inner bundles"
-          fi
+          # Mobox's box64 emulates libc itself (no x86_64 glibc anywhere in their stack).
+          # A libc.so.6 inside BOX64_LD_LIBRARY_PATH would push box64 into the glibc-wrapping
+          # path that bionic builds cannot do ("my___libc_start_main not found") — strip it.
+          find pack/rootfs -path "*x86_64*" \( -name "libc.so.6" -o -name "libm.so.6" \) -delete 2>/dev/null || true
+          echo "::notice::x86_64 libc files remaining (should be none): $(find pack/rootfs -path '*x86_64*' -name 'libc.so.6' | wc -l)"
           if [ ! -f pack/rootfs/usr/bin/wine ] && ! find pack/rootfs -maxdepth 3 -path "*/bin/wine" -type f | grep -q .; then
             echo "::error::wine missing from rootfs — full pack not assembled"; exit 0
           fi
