@@ -553,6 +553,7 @@ private fun Chip8Pad(
 ) {
     val densityScale = LocalDensity.current.density
     BoxWithConstraints(modifier.height(230.dp)) {
+        val probeMaxWidth: Int = maxWidth
         val cellW = maxWidth / 4
         val cellH = maxHeight / 4
         KEYPAD_LABELS.forEachIndexed { index, label ->
