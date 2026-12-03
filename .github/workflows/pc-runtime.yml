@@ -214,6 +214,11 @@ jobs:
               && echo "::notice::downloaded $(file -b "$OUT" | cut -c1-50) $(du -h "$OUT" | cut -f1) [$PKG]" \
               || { echo "::warning::$PKG not found on project $PID"; rm -f "$OUT"; }
           done
+          # Mobox's own pinned box86/box64 builds (+ the x86_64 glibc they are proven with)
+          for PID2 in 54240888 52465323; do
+            OUT="comps/box86-box64-binaries-$PID2.tar.xz"
+            curl -fsSL --max-time 900 "https://gitlab.com/api/v4/projects/$PID2/repository/files/box86-box64-binaries.tar.xz/raw?ref=main" -o "$OUT"               && echo "::notice::downloaded box86-box64-binaries from project $PID2 ($(du -h "$OUT" | cut -f1))"               || { echo "::warning::box86-box64-binaries not on project $PID2"; rm -f "$OUT"; }
+          done
 
       - name: Extract Mobox packages, merge glibc trees, place wine ELF
         continue-on-error: true
@@ -251,7 +256,11 @@ jobs:
             echo "=== mobox launcher lines 1-60 ==="
             sed -n '1,60p' pack/rootfs/opt/scripts/mobox 2>/dev/null
             echo "=== box86-box64-binaries tree ==="
-            find extracted/box86-box64-binaries -maxdepth 4 2>/dev/null | head -40
+            find extracted -maxdepth 5 -path "*box86-box64*" 2>/dev/null | head -50
+            echo "=== x86_64 libc versions ==="
+            for L in $(find pack/rootfs -path "*x86_64*" -name "libc.so.6" 2>/dev/null | head -2); do
+              strings "$L" 2>/dev/null | grep -m1 "GNU C Library"
+            done
             echo "=== x86_64 libs search (extracted + rootfs) ==="
             find pack/rootfs extracted/box86-box64-binaries \( -name "libc.so.6" -o -name "ld-linux-x86*" \) 2>/dev/null | head -10
             find pack/rootfs \( -name "libc.so.6" -o -name "libm.so.6" -o -name "ld-linux-x86*" \) 2>/dev/null | head -10
@@ -266,6 +275,12 @@ jobs:
           # x86_64 glibc runtime libs: box64 loads the x86-64 Wine and needs the guest's
           # own-arch glibc (libc/libm/ld-linux/libstdc++/libgcc). The runner is amd64-native,
           # so pull the real Ubuntu packages (glibc LGPL-2.1+, libstdc++ GPL-3 runtime exception).
+          # Prefer the libs Mobox ships (version-matched with their box64); Ubuntu is the fallback.
+          if find pack/rootfs -path "*x86_64*" -name "libc.so.6" 2>/dev/null | grep -q .; then
+            LIBC=$(find pack/rootfs -path "*x86_64*" -name "libc.so.6" | head -1)
+            echo "::notice::using Mobox-provided x86_64 glibc: $LIBC"
+            strings "$LIBC" 2>/dev/null | grep -m1 "GNU C Library" || true
+          else
           mkdir -p x86libs && cd x86libs
           for P in libc6 libstdc++6 libgcc-s1; do
             apt-get download "$P" >/dev/null 2>&1 || echo "::warning::apt download failed: $P"
@@ -283,6 +298,7 @@ jobs:
             file pack/rootfs/usr/lib/x86_64-linux-gnu/libc.so.6 2>/dev/null || true
           else
             echo "::error::no x86_64 libc.so.6 obtained from Ubuntu debs"
+          fi
           fi
           WINE=$(find pack/rootfs -type f \( -name wine -o -name wine64 -o -name wine-stable \) -print 2>/dev/null | head -1)
           if [ -n "$WINE" ]; then
@@ -305,6 +321,15 @@ jobs:
             [ -n "$MAIN" ] || MAIN=$(find /tmp/dl/$A -type f 2>/dev/null | head -1)
             [ -n "$MAIN" ] && cp "$MAIN" pack/bin/$(echo $A | cut -d- -f1)
           done
+          # Prefer Mobox's pinned box64: the build proven against their wine+rootfs.
+          # Our mainline build hit "Global Symbol __libc_start_main not found" with wine.
+          MOBOX_BOX64=$(find extracted -type f -name box64 2>/dev/null | head -1)
+          if [ -n "$MOBOX_BOX64" ]; then
+            echo "::notice::replacing box64 with Mobox-pinned build: $MOBOX_BOX64 ($(file -b "$MOBOX_BOX64" | cut -c1-60))"
+            cp -f "$MOBOX_BOX64" pack/bin/box64
+          else
+            echo "::warning::no Mobox box64 found — keeping our mainline build"
+          fi
           if [ ! -f pack/rootfs/usr/bin/wine ] && ! find pack/rootfs -maxdepth 3 -path "*/bin/wine" -type f | grep -q .; then
             echo "::error::wine missing from rootfs — full pack not assembled"; exit 0
           fi
