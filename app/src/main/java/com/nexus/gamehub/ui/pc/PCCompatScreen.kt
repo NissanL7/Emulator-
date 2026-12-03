@@ -91,7 +91,7 @@ fun PCCompatScreen(
                 val result = container.pcRuntimeInstaller.installFromUri(uri)
                 packStatusOk = result.success
                 packStatusText = when {
-                    result.success -> "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB. Strategy: ${result.components.strategy}."
+                    result.success -> "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB. See the checklist below."
                     else -> result.error ?: "Install failed."
                 }
                 installingPack = false
@@ -166,7 +166,15 @@ fun PCCompatScreen(
                         StatusChip("EXPERIMENTAL")
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (packComponents.strategy == "none") {
+                    val packInstalled = packStats != null || listOf(
+                        packComponents.box64Path,
+                        packComponents.prootPath,
+                        packComponents.winePath,
+                        packComponents.rootfsPath,
+                        packComponents.guestLoaderPath,
+                    ).any { it != null }
+
+                    if (!packInstalled) {
                         Text(
                             "No runtime pack installed. To actually run Windows programs, supply a " +
                                 "ZIP pack containing Android(bionic) arm64 builds of Box64 (MIT) and " +
@@ -177,18 +185,28 @@ fun PCCompatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        InfoRow("Strategy", packComponents.strategy)
-                        InfoRow("Box64", packComponents.box64Path ?: "not found")
-                        InfoRow("Wine", packComponents.winePath ?: "not found")
-                        InfoRow("Proot", packComponents.prootPath ?: "not found")
-                        InfoRow("Rootfs", packComponents.rootfsPath ?: "not found")
-                        InfoRow("Guest loader", packComponents.guestLoaderPath ?: "not found")
                         packStats?.let { (bytes, files) ->
                             InfoRow("Pack size", "${bytes / (1024 * 1024)} MB in $files files")
                         }
-                        if (!packComponents.isLaunchable) {
+                        Spacer(Modifier.height(8.dp))
+                        ComponentCheckRow("Box64 — x86-64 → ARM64 translation", packComponents.box64Path)
+                        ComponentCheckRow("proot — no-root path binding", packComponents.prootPath)
+                        ComponentCheckRow("Wine — Windows API layer", packComponents.winePath)
+                        ComponentCheckRow("glibc rootfs — Linux userland", packComponents.rootfsPath)
+                        ComponentCheckRow("Guest dynamic linker — ld-linux*.so", packComponents.guestLoaderPath)
+                        Spacer(Modifier.height(6.dp))
+                        InfoRow("Strategy", packComponents.strategy)
+                        Spacer(Modifier.height(6.dp))
+                        if (packComponents.isLaunchable) {
                             Text(
-                                "Missing: ${packComponents.missingRequirements().joinToString("; ")}",
+                                "Runtime layout complete — programs in your library can be run.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexusColors.Green,
+                            )
+                        } else {
+                            Text(
+                                "Pack imported, but not launchable yet. Still missing: " +
+                                    packComponents.missingRequirements().joinToString("; ") + ".",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NexusColors.Amber,
                             )
@@ -211,11 +229,11 @@ fun PCCompatScreen(
                         Button(
                             onClick = { packPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                             enabled = !installingPack,
-                        ) { Text(if (packComponents.strategy == "none") "Import pack (ZIP)" else "Replace pack") }
+                        ) { Text(if (!packInstalled) "Import pack (ZIP)" else "Replace pack") }
                         OutlinedButton(onClick = { showPackHelp = true }, enabled = !installingPack) {
                             Text("Where to get a pack?")
                         }
-                        if (packComponents.strategy != "none") {
+                        if (packInstalled) {
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
@@ -450,4 +468,26 @@ fun PCCompatScreen(
 
 private data class PCProfile(val name: String, val game: String, val wineVersion: String, val dxvk: Boolean, val dynarec: String) {
     fun encode(): String = "$name|$game|$wineVersion|${if (dxvk) 1 else 0}|$dynarec"
+}
+
+@Composable
+private fun ComponentCheckRow(label: String, path: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (path != null) "✔" else "✘",
+            color = if (path != null) NexusColors.Green else NexusColors.Red,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (path != null) path else "missing",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (path != null) MaterialTheme.colorScheme.onSurfaceVariant else NexusColors.Red,
+            )
+        }
+    }
+    Spacer(Modifier.height(4.dp))
 }
