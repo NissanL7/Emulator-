@@ -212,6 +212,8 @@ jobs:
 
       - name: Extract Mobox packages, merge glibc trees, place wine ELF
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p pack/rootfs
           OK=0
