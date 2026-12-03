@@ -53,15 +53,15 @@ jobs:
             sha256sum "$JAR" 2>/dev/null
             mkdir -p /tmp/jarcheck && cd /tmp/jarcheck
             unzip -o -q "$JAR" "android/util/DisplayMetrics.class" "android/app/ActivityManager*" "android/content/pm/ResolveInfo.class" 2>/dev/null
-            python3 - <<'PYEOF'
+            python3 -c "
 import pathlib
 def has(name, needle):
     p = pathlib.Path(name)
-    print(name, "->", needle, ":", "YES" if p.exists() and needle.encode() in p.read_bytes() else "MISSING")
-has("android/util/DisplayMetrics.class", "refreshRate")
-has("android/app/ActivityManager$MemoryInfo.class", "isLowMemory")
-has("android/content/pm/ResolveInfo.class", "applicationInfo")
-PYEOF
+    print(name, '->', needle, ':', 'YES' if p.exists() and needle.encode() in p.read_bytes() else 'MISSING')
+has('android/util/DisplayMetrics.class', 'refreshRate')
+has('android/app/ActivityManager\$MemoryInfo.class', 'isLowMemory')
+has('android/content/pm/ResolveInfo.class', 'applicationInfo')
+"
           } >> fails.txt 2>&1 || true
           # --- full log into the repo so the agent can read it without the log CDN ---
           tail -c 200000 combined.log > ci-log.txt || true
