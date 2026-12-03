@@ -83,8 +83,8 @@ fun ControllersScreen(
     var lastCaptured by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
-        val im = context.getSystemService(android.view.InputManager::class.java)
-        val listener = object : android.view.InputManager.InputDeviceListener {
+        val im = context.getSystemService(android.hardware.input.InputManager::class.java)
+        val listener = object : android.hardware.input.InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) {
                 devices = refreshDevices()
             }
