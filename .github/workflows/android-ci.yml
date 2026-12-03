@@ -3,6 +3,8 @@ name: android-ci
 on:
   push:
     branches: ["**"]
+    paths-ignore:
+      - "ci-log.txt"
   workflow_dispatch:
 
 jobs:
@@ -42,6 +44,32 @@ jobs:
             safe=$(echo "$line" | cut -c1-600 | tr '"' "'")
             echo "::error::$safe"
           done
+          # --- SDK ground truth: which android.jar does CI compile against? ---
+          JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          {
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            ls -la "$ANDROID_HOME/platforms/" 2>/dev/null
+            ls -la "$JAR" 2>/dev/null
+            sha256sum "$JAR" 2>/dev/null
+            mkdir -p /tmp/jarcheck && cd /tmp/jarcheck
+            unzip -o -q "$JAR" "android/util/DisplayMetrics.class" "android/app/ActivityManager*" "android/content/pm/ResolveInfo.class" 2>/dev/null
+            python3 - <<'PYEOF'
+import pathlib
+def has(name, needle):
+    p = pathlib.Path(name)
+    print(name, "->", needle, ":", "YES" if p.exists() and needle.encode() in p.read_bytes() else "MISSING")
+has("android/util/DisplayMetrics.class", "refreshRate")
+has("android/app/ActivityManager$MemoryInfo.class", "isLowMemory")
+has("android/content/pm/ResolveInfo.class", "applicationInfo")
+PYEOF
+          } >> fails.txt 2>&1 || true
+          # --- full log into the repo so the agent can read it without the log CDN ---
+          tail -c 200000 combined.log > ci-log.txt || true
+          git config user.email "ci@nexus.local"
+          git config user.name "CI Logger"
+          git add ci-log.txt
+          git commit -m "ci: log dump for debugging" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}" || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
