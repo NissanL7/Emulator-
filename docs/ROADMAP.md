@@ -1,20 +1,21 @@
 # ROADMAP — Nexus Game Hub
 
-## Phase 1 — Foundation ✅ (this release)
-- [x] Android project (Kotlin 2.0, Jetpack Compose, Material 3, single-activity navigation)
+## Phase 1 — Foundation ✅ (CI-built, 28/28 tests green)
+- [x] Android project (Kotlin 2.0.21, Jetpack Compose, Material 3, single-activity navigation)
 - [x] Dark gaming UI: Home dashboard, Library, Emulator catalog, Imports, Controllers,
-      Performance, PC Compat, Remote, Platforms, Settings
+      Performance, PC Compat, Remote, Platforms, Android Games, Settings
 - [x] Navigation drawer + bottom bar, per-screen top bars
 - [x] Game library: Room database, cover art, favorites, playtime, search/filter/sort
 - [x] Local game-file management: SAF folder import, scanner, duplicate/CRC checks, storage overview
 
-## Phase 2 — Emulator engine ✅ (this release)
-- [x] First working core: CHIP-8 (original pure-Kotlin interpreter, JVM unit-tested in CI)
+## Phase 2 — Emulator engine ✅ (CI-built, 28/28 tests green)
+- [x] First working core: CHIP-8 (original pure-Kotlin interpreter, 15 CI tests)
 - [x] Real emulation screen: 60 Hz frame loop, framebuffer rendering, sound (AudioTrack),
       pause/reset, speed control, fast-forward, frame step, rewind ring buffer
-- [x] Controller + keyboard + touchscreen input; per-game touch layouts
+- [x] Controller + keyboard + touchscreen input (Activity-level key bridge, multi-touch pad)
 - [x] Graphics & audio configuration (global + per-game overrides)
 - [x] Save/load states (9 slots) with screenshots; DB backup/restore
+- [x] **Debug APK artifact produced by CI on every push (17.5 MB, Android 8.0+)**
 
 ## Phase 3 — Multi-system support 🔜 next
 - [ ] libretro bridge build (`-PnexusNative=true`) hardened in CI

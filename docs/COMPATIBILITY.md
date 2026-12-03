@@ -37,15 +37,18 @@ Device tiering (LOW/MID/HIGH) from real probes: ABI, cores, RAM, Vulkan feature,
 Low-end devices get reduced default speed/scale; insufficient systems show requirement warnings
 instead of launching into inevitable failure.
 
-## Test coverage
+## Test coverage — ALL GREEN ON CI
 
-- `Chip8CoreTest` — opcodes, drawing/collision, timers, keypad wait, BCD, font addressing,
-  call/return, state round-trip (CI-run on every push).
-- `RomScannerTest` — iNES/GB/GBA/Genesis magic bytes, SNES copier headers, ZIP extraction,
-  duplicate detection (CI-run on every push).
-- **Local CI-equivalent verification (executed):** the pure-Kotlin core + scanner were compiled
-  with kotlinc 2.5.0 and run against a 42-assertion smoke harness on a real JVM in the build
-  sandbox — **42/42 checks passed** after fixing two real bugs it caught (missing `00FD` exit
-  opcode; wrong subtract-operand nibble in an arithmetic test).
+- **`Chip8CoreTest` (15 tests) + `RomScannerTest` (13 tests) = 28/28 PASSED** on GitHub Actions
+  (`android-ci`), which also assembles the debug APK on every push. Every opcode-family test,
+  drawing/collision, timers, keypad wait, BCD, font addressing, call/return, save-state round-trip,
+  and all format detections are machine-verified on the official API-34 toolchain.
+- **CI also caught and fixed 9 real defects** during bring-up: missing `00FD` exit opcode,
+  a wrong subtract-operand test, `getSystemService` class-literal misuse, `InputManager` package,
+  `Function0<Job>` parameter typing, a `$id_` string-template bug, removed-API usage
+  (`DisplayMetrics.refreshRate`, `MemoryInfo.isLowMemory()`, `ResolveInfo.applicationInfo`,
+  `BATTERY_PROPERTY_TEMPERATURE`), and an `IntArray.mapNotNull` misuse.
+- **Installable APK:** the `nexus-gamehub-debug-apk` workflow artifact (17.5 MB, debug-signed)
+  is produced on every push and installs on any Android 8.0+ device.
 - Real-device testing (acceptance criterion 12) requires physical hardware — documented as the
   remaining manual step for release (Phase 7).

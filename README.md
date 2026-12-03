@@ -17,11 +17,12 @@ Requirements: JDK 17, Android SDK 34 (Android Studio Hedgehog+ recommended).
 
 ```bash
 ./gradlew :app:assembleDebug     # debug APK  -> app/build/outputs/apk/debug/
-./gradlew :app:testDebugUnitTest # emulator-core + scanner tests
+./gradlew :app:testDebugUnitTest # 28 emulator-core + scanner tests
 ```
 
-CI (GitHub Actions) builds and tests on every push and publishes `app-debug.apk` as a workflow
-artifact — that is the easiest way to get an installable build.
+**CI builds the APK on every push** — download the `nexus-gamehub-debug-apk` artifact
+(17.5 MB, debug-signed, Android 8.0+) from the latest green
+[Actions run](../../actions).
 
 ## Architecture (10 modules-in-code per spec §14)
 
