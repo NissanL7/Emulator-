@@ -234,8 +234,8 @@ class PcRuntimePackTest {
             assertTrue(plan.command[loaderIdx + 2].contains("/lib"))
             val afterLib = plan.command[loaderIdx + 3]
             assertTrue(
-                afterLib == "/data/data/com.termux/files/usr/glibc/bin/box64" || afterLib == "/nexusbox64",
                 "box64 must follow the library path, got: $afterLib",
+                afterLib == "/data/data/com.termux/files/usr/glibc/bin/box64" || afterLib == "/nexusbox64",
             )
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
