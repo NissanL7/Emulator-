@@ -98,6 +98,9 @@ class PcSessionLauncher(private val context: Context) {
                 (msg.contains("error=2") || msg.contains("No such file")) && first?.isFile == true ->
                     "The binary exists but the OS cannot load its interpreter — a glibc-linked runtime " +
                         "must be started through proot. Update the app and re-import the latest full pack."
+                msg.contains("Function not implemented") ->
+                    "The device kernel or its seccomp policy rejected a runtime syscall. " +
+                        "Send a screenshot of the console output (pack-check lines included) for diagnosis."
                 else ->
                     "Verify the pack binaries are Android (bionic) arm64 builds."
             }

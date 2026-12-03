@@ -226,10 +226,12 @@ class PcRuntimePackTest {
             val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             val plan = PcRuntimePack.buildLaunchPlan(c, exe.absolutePath, "/prefix")
-            // Loader execed through its IDENTITY path inside the pack bin dir (copied there
-            // at plan time), then --library-path, then box64 via the Termux mirror path.
-            val loaderIdx = plan.command.indexOfFirst { it.endsWith("guest-ld.so") }
-            assertTrue("guest-ld.so must be the execed loader", loaderIdx > 0)
+            // Loader execed through its REAL host path under the rootfs (made
+            // self-translatable by the rootfs identity bind), then --library-path,
+            // then box64 via the Termux mirror path.
+            val loaderArg = File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").canonicalPath
+            val loaderIdx = plan.command.indexOf(loaderArg)
+            assertTrue("rootfs loader must be the execed program", loaderIdx > 0)
             assertEquals("--library-path", plan.command[loaderIdx + 1])
             assertTrue(plan.command[loaderIdx + 2].contains("/lib"))
             val afterLib = plan.command[loaderIdx + 3]
@@ -237,10 +239,14 @@ class PcRuntimePackTest {
                 "box64 must follow the library path, got: $afterLib",
                 afterLib == "/data/data/com.termux/files/usr/glibc/bin/box64",
             )
-            // proot stops option parsing at the first non-option: EVERY bind must precede it.
+            // proot stops option parsing at the first non-option: EVERY bind must precede it,
+            // and the rootfs identity bind must exist so the loader path translates to itself.
+            val rsCanon = File(tmp, "rootfs").canonicalPath.trimEnd('/')
+            assertTrue(plan.command.contains("$rsCanon:$rsCanon"))
             assertTrue(plan.command.subList(0, loaderIdx).contains("-b"))
             assertTrue("no -b may appear after the command starts", plan.command.drop(loaderIdx).none { it == "-b" })
             assertEquals("1", plan.environment["PROOT_NO_SECCOMP"])
+            assertEquals("2", plan.environment["PROOT_VERBOSE"])
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
 

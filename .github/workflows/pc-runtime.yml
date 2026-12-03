@@ -354,6 +354,11 @@ jobs:
           if [ -n "$MOBOX_BOX64" ]; then
             echo "::notice::replacing box64 with Mobox-pinned build: $MOBOX_BOX64 ($(file -b "$MOBOX_BOX64" | cut -c1-60))"
             cp -f "$MOBOX_BOX64" pack/bin/box64
+            # Mobox parity: box64 lives INSIDE the glibc prefix. Installing it in the rootfs
+            # means the mirror bind (rootfs -> Termux glibc path) serves it at exactly the
+            # path Mobox's own launch scripts use.
+            mkdir -p pack/rootfs/bin
+            cp -f "$MOBOX_BOX64" pack/rootfs/bin/box64
           else
             echo "::warning::no Mobox box64 found — keeping our mainline build"
           fi
@@ -375,10 +380,6 @@ jobs:
           LOADER=pack/rootfs/lib/ld-linux-aarch64.so.1
           if [ -f "$LOADER" ] && head -c4 "$LOADER" | od -An -tx1 | grep -q "7f 45 4c 46"; then
             echo "::notice::guest loader OK (real ELF): $(ls -la "$LOADER" | awk '{print $5}') B"
-            # Ship a copy inside the pack's bin dir: the app execs the loader through this
-            # IDENTITY-bound path (host path == guest path), so the first exec resolves
-            # whether proot translates it or it runs raw on the Android filesystem.
-            cp -f "$LOADER" pack/bin/guest-ld.so
           else
             echo "::error::guest loader pack/rootfs/lib/ld-linux-aarch64.so.1 is not a real ELF — pack would fail with ENOENT on device"
             exit 0
@@ -413,10 +414,10 @@ jobs:
           else
             echo "::error::box64 is not a real ELF inside the zip"; exit 0
           fi
-          if unzip -p NexusFullRuntimePack.zip 'bin/guest-ld.so' | head -c4 | od -An -tx1 | grep -q "7f 45 4c 46"; then
-            echo "::notice::bin/guest-ld.so inside zip: real ELF (identity-path exec target)"
+          if unzip -p NexusFullRuntimePack.zip 'rootfs/bin/box64' | head -c4 | od -An -tx1 | grep -q "7f 45 4c 46"; then
+            echo "::notice::rootfs/bin/box64 inside zip: real ELF (Mobox parity — mirror-bind exec target)"
           else
-            echo "::error::bin/guest-ld.so missing or not an ELF inside the zip"; exit 0
+            echo "::notice::rootfs/bin/box64 absent from zip — app falls back to the pack/bin identity path"
           fi
           du -h NexusFullRuntimePack.zip
 
