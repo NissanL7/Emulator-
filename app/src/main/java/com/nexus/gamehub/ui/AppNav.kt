@@ -130,7 +130,7 @@ fun AppRoot(container: AppContainer) {
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
 
-    val openDrawer = { scope.launch { drawerState.open() } }
+    val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
     val navigate: (String) -> Unit = { route ->
         nav.navigate(route) {
             popUpTo(Routes.HOME) { saveState = true }
