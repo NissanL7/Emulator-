@@ -6,6 +6,12 @@ name: pc-runtime
 # pack builders have ready, freshly-compiled artifacts. Manual dispatch only.
 on:
   workflow_dispatch:
+  # Self-gated: runs only when this workflow file itself changes on a branch
+  # (workflow_dispatch needs the file on the default branch; this makes branch
+  # builds possible until the PR is merged).
+  push:
+    paths:
+      - ".github/workflows/pc-runtime.yml"
 
 permissions:
   contents: write
