@@ -195,24 +195,23 @@ jobs:
           echo "::notice::wine/rootfs/glibc lines:"
           grep -h -nE 'wine|rootfs|glibc|bootstrap' mobox/pm-*.sh 2>/dev/null | head -40 | while read -r L; do echo "::notice::${L:0:300}"; done
 
-      - name: Download referenced component archives
+      - name: Download Mobox component packages (GitLab repo files)
         continue-on-error: true
         run: |
           mkdir -p comps
-          { grep -h -oE 'https?://[^"'"'"' ]+\.(tar\.gz|tar\.xz|tar\.bz2|tgz|zip)' mobox/pm-*.sh 2>/dev/null
-            grep -h -E 'wine|rootfs|glibc|bootstrap' mobox/pm-*.sh 2>/dev/null | grep -oE 'https?://[^"'"'"' ]+'
-          } | sort -u > comps/urls.txt || true
-          N=$(wc -l < comps/urls.txt || echo 0)
-          echo "::notice::component archive candidates: $N"
-          i=0
-          while read -r U; do
-            i=$((i+1))
-            if curl -fsSL --max-time 480 "$U" -o "comps/comp-$i.bin"; then
-              echo "::notice::downloaded $(ls -la comps/comp-$i.bin | awk '{print $5}') B from $U"
-            else
-              echo "::warning::download failed: $U"
-            fi
-          done < comps/urls.txt
+          echo "::notice::=== package-manager script (full) ==="
+          head -80 mobox/pm-54240888.sh 2>/dev/null | while read -r L; do echo "::notice::${L:0:250}"; done
+          # Mobox stores packages as GitLab repo files fetched via the raw API.
+          # Package names observed in the script: wine-9.3-vanilla-wow64, wine-ge-custom-8-25,
+          # wine-ge-custom, wine-8.0.2, glibc-prefix, wined3d.
+          for PID in 54240888 52465323; do
+            for PKG in wine-9.3-vanilla-wow64 wine-ge-custom-8-25 glibc-prefix wined3d rootfs; do
+              OUT="comps/${PKG}-${PID}.bin"
+              curl -fsSL --max-time 900 "https://gitlab.com/api/v4/projects/$PID/repository/files/$PKG/raw?ref=main" -o "$OUT" \
+                && echo "::notice::downloaded $(file -b "$OUT" | cut -c1-60) $(ls -la "$OUT" | awk '{print $5}') B [$PKG @ $PID]" \
+                || { echo "::warning::$PKG @ $PID not found"; rm -f "$OUT"; }
+            done
+          done
 
       - name: Inspect archives (structure discovery)
         run: |
