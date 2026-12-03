@@ -232,10 +232,11 @@ jobs:
             echo "=== rootfs top (depth 3) ==="; find pack/rootfs -maxdepth 3 | head -100
             echo "=== wine search ==="; find pack/rootfs extracted -iname '*wine*' -maxdepth 8 2>/dev/null | head -40
           } > fullpack-inspect.txt
-          git config user.email "ci@nexus.local"; git config user.name "CI Logger"
-          git pull --rebase origin "$GITHUB_REF_NAME" || true
-          git add fullpack-inspect.txt && git commit -m "ci: fullpack inspect dump [skip ci]" || true
-          git push origin "HEAD:${GITHUB_REF_NAME}" || true
+          gh api --method PUT "repos/${{ github.repository }}/contents/pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
+            -f message="ci: fullpack inspect dump [skip ci]" \
+            -f content="$(base64 -w0 fullpack-inspect.txt)" >/dev/null \
+            && echo "::notice::dump uploaded to pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
+            || echo "::warning::dump upload failed"
           WINE=$(find pack/rootfs -type f \( -name wine -o -name wine64 -o -name wine-stable \) -print 2>/dev/null | head -1)
           if [ -n "$WINE" ]; then
             echo "::notice::wine ELF: $WINE -> $(file -b "$WINE" | cut -c1-80)"
