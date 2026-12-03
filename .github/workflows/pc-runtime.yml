@@ -241,7 +241,8 @@ jobs:
             echo "=== scripts package ==="
             find pack/rootfs/opt -maxdepth 3 -type d 2>/dev/null | head -20
             echo "=== mobox launcher invocation ==="
-            grep -anE "BOX64|LD_LIBRARY|WINEPREFIX|wine " pack/rootfs/opt/scripts/mobox 2>/dev/null | head -50
+            find pack/rootfs/opt/scripts -type f 2>/dev/null | head -30
+            grep -rnE "BOX64_LD_LIBRARY_PATH|box64.*wine|wine .*-preloader" pack/rootfs/opt/scripts 2>/dev/null | head -30
           } > fullpack-inspect.txt
           gh api --method PUT "repos/${{ github.repository }}/contents/pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
             -f message="ci: fullpack inspect dump [skip ci]" \
