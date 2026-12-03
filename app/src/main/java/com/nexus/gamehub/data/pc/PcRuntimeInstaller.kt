@@ -107,8 +107,7 @@ class PcRuntimeInstaller(private val context: Context) {
                     success = components.isLaunchable,
                     components = components,
                     error = if (components.isLaunchable) null else
-                        "Pack installed: $fileCount files, ${totalBytes / (1024 * 1024)} MB. Not launchable yet — " +
-                            "the checklist below shows exactly which components are still missing.",
+                        "Pack installed: $fileCount files, ${totalBytes / (1024 * 1024)} MB.",
                     extractedBytes = totalBytes,
                     fileCount = fileCount,
                     extracted = true,

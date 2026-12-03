@@ -97,7 +97,7 @@ fun PCCompatScreen(
                 packStatusWarn = !result.success && result.extracted
                 packStatusText = when {
                     result.success ->
-                        "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB — see checklist below."
+                        "Pack installed: ${result.fileCount} files, ${result.extractedBytes / (1024 * 1024)} MB."
                     else -> result.error ?: "Install failed."
                 }
                 installingPack = false
@@ -192,7 +192,7 @@ fun PCCompatScreen(
                         )
                     } else {
                         packStats?.let { (bytes, files) ->
-                            InfoRow("Pack size", "${bytes / (1024 * 1024)} MB in $files files")
+                            InfoRow("Pack size (extracted)", "${bytes / (1024 * 1024)} MB in $files files")
                         }
                         Spacer(Modifier.height(8.dp))
                         ComponentCheckRow("Box64 — x86-64 → ARM64 translation", packComponents.box64Path)
@@ -267,6 +267,13 @@ fun PCCompatScreen(
                         Text("Windows programs in your library", fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         val launchable = packComponents.isLaunchable
+                        val pcPackInstalled = packStats != null || listOf(
+                            packComponents.box64Path,
+                            packComponents.prootPath,
+                            packComponents.winePath,
+                            packComponents.rootfsPath,
+                            packComponents.guestLoaderPath,
+                        ).any { it != null }
                         pcGames.filter { it.platformId == "pc" }.forEach { game ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(game.title, modifier = Modifier.weight(1f), maxLines = 1)
@@ -274,12 +281,26 @@ fun PCCompatScreen(
                                     onClick = { onNavigate(Routes.pcConsole(game.id)) },
                                     enabled = launchable,
                                 ) {
-                                    Text(if (launchable) "Run (experimental)" else "Pack required")
+                                    Text(
+                                        when {
+                                            launchable -> "Run (experimental)"
+                                            pcPackInstalled -> "Runtime incomplete"
+                                            else -> "Pack required"
+                                        },
+                                        maxLines = 1,
+                                    )
                                 }
                             }
                         }
-                        if (!launchable) {
-                            Text(
+                        when {
+                            launchable -> {}
+                            pcPackInstalled -> Text(
+                                "Your imported pack is still missing components (checklist above) — " +
+                                    "running unlocks the moment the pack contains Wine + a glibc rootfs.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            else -> Text(
                                 "Running is disabled until a valid runtime pack is installed above.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
