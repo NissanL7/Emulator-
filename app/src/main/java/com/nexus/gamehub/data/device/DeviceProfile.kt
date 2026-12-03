@@ -37,10 +37,15 @@ data class DeviceProfile(
             val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
             val totalMb = mem.totalMem / (1024 * 1024)
 
-            @Suppress("DEPRECATION")
-            val wm = context.getSystemService(WindowManager::class.java)
-            val metrics = DisplayMetrics()
-            runCatching { wm.defaultDisplay.getRealMetrics(metrics) }
+            // App-window metrics: available on every supported API level.
+            val metrics = context.resources.displayMetrics
+
+            // Refresh rate: Context.getDisplay() is API 30+; fall back honestly below that.
+            val refreshHz = if (Build.VERSION.SDK_INT >= 30) {
+                runCatching { context.display?.refreshRate }.getOrNull() ?: 60f
+            } else {
+                60f
+            }
 
             val freeMb = runCatching {
                 val stat = StatFs(context.filesDir.path)
@@ -53,7 +58,7 @@ data class DeviceProfile(
                 }.getOrDefault(false)
 
             val tier = when {
-                mem.isLowMemory || totalMb < 2048 || Build.VERSION.SDK_INT < 26 -> Tier.LOW
+                mem.lowMemory || totalMb < 2048 || Build.VERSION.SDK_INT < 26 -> Tier.LOW
                 totalMb >= 6144 && Runtime.getRuntime().availableProcessors() >= 8 && Build.VERSION.SDK_INT >= 31 -> Tier.HIGH
                 totalMb >= 3072 && Runtime.getRuntime().availableProcessors() >= 6 -> Tier.MID
                 else -> Tier.LOW
@@ -66,12 +71,12 @@ data class DeviceProfile(
                 abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown",
                 cores = Runtime.getRuntime().availableProcessors(),
                 totalRamMb = totalMb,
-                isLowRam = mem.isLowMemory,
+                isLowRam = mem.lowMemory,
                 vulkan = vulkan,
                 screenWidth = metrics.widthPixels,
                 screenHeight = metrics.heightPixels,
                 densityDpi = metrics.densityDpi,
-                refreshHz = metrics.refreshRate,
+                refreshHz = refreshHz,
                 freeStorageMb = freeMb,
                 tier = tier,
             )

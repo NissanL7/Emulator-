@@ -25,15 +25,18 @@ class InstalledGames(private val context: Context) {
             val resolves = pm.queryIntentActivities(intent, 0)
             val games = mutableListOf<InstalledGame>()
             for (resolve in resolves) {
-                val app: ApplicationInfo = resolve.applicationInfo ?: continue
-                val category: Int = app.category
-                if (category != ApplicationInfo.CATEGORY_GAME) continue
-                val version: String? = runCatching {
-                    pm.getPackageInfo(app.packageName, 0).versionName
+                val pkg = resolve.activityInfo?.packageName ?: continue
+                // ApplicationInfo lookup by package (ResolveInfo.applicationInfo is not on the
+                // public API surface; the category flag lives on ApplicationInfo).
+                val app = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
+                if (app.category != ApplicationInfo.CATEGORY_GAME) continue
+                val label = runCatching { resolve.loadLabel(pm).toString() }.getOrDefault(pkg)
+                val version = runCatching {
+                    pm.getPackageInfo(pkg, 0).versionName
                 }.getOrNull()
                 games += InstalledGame(
-                    packageName = app.packageName,
-                    label = pm.getApplicationLabel(app).toString(),
+                    packageName = pkg,
+                    label = label,
                     versionName = version,
                     isGame = true,
                 )

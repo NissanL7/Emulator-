@@ -104,7 +104,11 @@ class PerformanceMonitor(private val context: Context) {
 
         val bm = context.getSystemService(BatteryManager::class.java)
         val capacity = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val temp = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_TEMPERATURE)
+        // Battery temperature is not exposed by the public BatteryManager API surface;
+        // read the standard sysfs node instead (null when the kernel does not provide it).
+        val tempRaw = runCatching {
+            java.io.File("/sys/class/power_supply/battery/temp").readText().trim().toFloatOrNull()
+        }.getOrNull()
         val current = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
 
         val stat = runCatching { StatFs(context.filesDir.path) }.getOrNull()
@@ -117,7 +121,7 @@ class PerformanceMonitor(private val context: Context) {
             memLow = mem.lowMemory,
             appPssMb = if (dm.totalPss > 0) dm.totalPss / 1024f else null,
             batteryPercent = if (capacity in 1..100) capacity else null,
-            batteryTempC = if (temp != Int.MIN_VALUE && temp != 0) temp / 10f else null,
+            batteryTempC = tempRaw?.div(10f),
             batteryCurrentMa = if (current != Int.MIN_VALUE && current != 0) current / 1000 else null,
             thermalStatus = if (Build.VERSION.SDK_INT >= 29) powerManager?.currentThermalStatus else null,
             storageFreeMb = stat?.availableBytes?.div(1024 * 1024) ?: 0,

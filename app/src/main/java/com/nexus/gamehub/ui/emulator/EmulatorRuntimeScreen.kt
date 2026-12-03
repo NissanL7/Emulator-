@@ -72,7 +72,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
@@ -309,9 +309,9 @@ fun EmulatorRuntimeScreen(
     val remaps = remember(remapsEncoded) { SettingsRepository.parseRemaps(remapsEncoded) }
     val keyHandler: (KeyEvent) -> Boolean = { ev ->
         val c = core
-        val chipKey = remaps[ev.nativeKeyEvent.keyCode]
-            ?: defaultGp[ev.nativeKeyEvent.keyCode]
-            ?: defaultKb[ev.nativeKeyEvent.keyCode]
+        val chipKey = remaps[ev.key.keyCode]
+            ?: defaultGp[ev.key.keyCode]
+            ?: defaultKb[ev.key.keyCode]
         if (c != null && chipKey != null) {
             when (ev.type) {
                 KeyEventType.KeyDown -> c.setKey(chipKey, true)

@@ -51,7 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -103,8 +103,8 @@ fun ControllersScreen(
     val remaps = remember(remapsEncoded) { SettingsRepository.parseRemaps(remapsEncoded) }
 
     val captureHandler: (KeyEvent) -> Boolean = { ev ->
-        if (captureMode && ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) {
-            val code = ev.nativeKeyEvent.keyCode
+        if (captureMode && ev.type == KeyEventType.KeyDown) {
+            val code = ev.key.keyCode
             val updated = remaps + (code to selectedKey)
             scope.launch { container.settings.setKeyRemaps(SettingsRepository.encodeRemaps(updated)) }
             lastCaptured = "keyCode $code → CHIP-8 key ${KEY_LABELS[selectedKey]}"
@@ -329,4 +329,4 @@ fun ControllersScreen(
 private val KEY_LABELS = listOf("1", "2", "3", "C", "4", "5", "6", "D", "7", "8", "9", "E", "A", "0", "B", "F")
 
 private fun refreshDevices(): List<InputDevice> =
-    InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+    InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
