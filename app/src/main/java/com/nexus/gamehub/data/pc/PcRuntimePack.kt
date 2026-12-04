@@ -265,11 +265,12 @@ object PcRuntimePack {
     }.getOrNull()
 
     /**
-     * Rewrites box64's ELF PT_INTERP IN PLACE to [GUEST_INTERP] — but ONLY when the
-     * current interp does not resolve to a REAL file on the raw filesystem (this app's
-     * heuristic for legacy imports; CI packs carry a longer real-host-path interp that
-     * cannot be stored in the existing segment and MUST NOT be overwritten).
-     * Length-safe (the target is shorter — the tail is NUL-padded), idempotent, pure JVM.
+     * Rewrites box64's ELF PT_INTERP IN PLACE to [GUEST_INTERP] (the root-mapped guest
+     * loader). proot's add_interp translates this path via the symmetric root binding to
+     * the real ELF in <rootfs>/lib, and proot's UNBUNDLED LOADER (libexec/proot/loader,
+     * shipped beside the proot binary) maps it. A HOST-path interp is WRONG here: add_interp
+     * resolves interp strings as GUEST paths, so it would fail. Length-safe (the target is
+     * shorter — the tail is NUL-padded), idempotent, pure JVM, no external tools.
      */
     fun patchBox64Interp(file: File): Boolean = runCatching {
         if (!file.isFile || !isElfFile(file.path)) return false
@@ -290,13 +291,7 @@ object PcRuntimePack {
                 raf.seek(pOffset)
                 val cur = ByteArray(pFilesz.toInt()).also { raf.readFully(it) }
                 val curStr = cur.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
-                if (curStr.startsWith("/")) {
-                    // A CI-packed real-host-path interp: already raw-resolvable — keep it.
-                    if (File(curStr).isFile) return true
-                    // Already the guest path with nothing to improve (segment too small
-                    // for a real-host path): leave as-is, proot's translation handles it.
-                    if (curStr == GUEST_INTERP) return true
-                }
+                if (curStr == GUEST_INTERP) return true // already patched
                 if (pFilesz <= GUEST_INTERP.length) return false
                 if (!curStr.startsWith("/")) return false // not an interp-style string
                 val buf = ByteArray(pFilesz.toInt()) // NUL-filled tail
@@ -308,16 +303,6 @@ object PcRuntimePack {
             false
         }
     }.getOrDefault(false)
-
-    /**
-     * True when box64's interpreter string points at a file that EXISTS on the raw
-     * (untranslated) filesystem — the condition this device's kernel requires for the
-     * first execve to succeed. Used for an honest pack-check diagnostic: a legacy pack
-     * (interp = guest-only path) cannot be fixed in place when the segment is too small
-     * and needs a re-import of the CI-packed binary.
-     */
-    fun box64InterpRawResolvable(file: File): Boolean =
-        readBox64Interp(file)?.let { File(it).isFile } == true
 
     private fun healFlattenedSymlinks(rootfs: String) {
         runCatching {
@@ -591,9 +576,13 @@ object PcRuntimePack {
                 warnings += "pack-check: loader=${probe(components.guestLoaderPath)}"
                 warnings += "pack-check: box64=${probe(components.box64Path)}"
                 val interpNow = components.box64Path?.let { readBox64Interp(File(it)) }
-                val rawOk = components.box64Path?.let { box64InterpRawResolvable(File(it)) } == true
-                warnings += "pack-check: box64 interp=$interpNow raw-resolvable=$rawOk" +
-                    if (!rawOk) " — RE-IMPORT the pack (interp must point to a real file for this device's kernel)" else ""
+                warnings += "pack-check: box64 interp=$interpNow (target $GUEST_INTERP — proot maps it via its loader)"
+                // Honest check of the ONE thing that broke every earlier attempt: the
+                // unbundled loader must sit at <proot dir>/../libexec/proot/loader.
+                val prootFile = components.prootPath?.let { File(it) }
+                val loaderFile = prootFile?.parentFile?.resolve("../libexec/proot/loader")
+                warnings += "pack-check: proot loader=" +
+                    (if (loaderFile != null && loaderFile.isFile) "present (${loaderFile.canonicalPath})" else "MISSING — guest exec cannot work without it; re-import the pack")
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
                 warnings += "pack-check: PROOT_NO_SECCOMP=1, box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"

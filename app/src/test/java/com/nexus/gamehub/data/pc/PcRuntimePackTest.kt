@@ -244,6 +244,11 @@ class PcRuntimePackTest {
                 plan.environment["LD_LIBRARY_PATH"] == null ||
                     !plan.environment["LD_LIBRARY_PATH"]!!.contains(File(tmp, "rootfs").canonicalPath),
             )
+            // Honest proot-loader check must be reported (MISSING in this fixture)
+            assertTrue(
+                "pack-check must report the proot loader state",
+                plan.warnings.any { it.contains("proot loader=") && it.contains("MISSING") },
+            )
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
 
@@ -294,26 +299,10 @@ class PcRuntimePackTest {
 
             // Idempotent: second patch leaves the bytes untouched.
             assertTrue(PcRuntimePatchIdempotent.check(f))
-
-            // A CI-packed REAL-HOST-PATH interp (raw-resolvable) must be preserved as-is.
-            val realLoader = File(tmp, "ld-2.39.so").apply { writeBytes(ByteArray(64)) }
-            val realPath = realLoader.canonicalPath
-            realPath.length.assertLte(63)
-            val freshSeg = ByteArray(64) // NUL-filled
-            realPath.toByteArray(Charsets.US_ASCII).copyInto(freshSeg)
-            val fresh = head + ph + ByteArray(128 - 64 - 56) + freshSeg
-            val f2 = File(tmp, "box64-fresh")
-            f2.writeBytes(fresh)
-            assertTrue(PcRuntimePack.box64InterpRawResolvable(f2))
-            assertTrue(PcRuntimePack.patchBox64Interp(f2)) // must NOT overwrite
-            assertEquals(realPath, String(f2.readBytes(), 128, realPath.length, Charsets.US_ASCII))
-            assertTrue(PcRuntimePack.box64InterpRawResolvable(f2))
         } finally {
             tmp.deleteRecursively()
         }
     }
-
-    private fun Int.assertLte(max: Int) { assertTrue("path too long for the interp segment", this <= max) }
 
     /** Helper object kept out of the test body for clarity. */
     private object PcRuntimePatchIdempotent {

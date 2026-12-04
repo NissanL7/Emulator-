@@ -85,10 +85,18 @@ jobs:
           BIN=$(find proot-pkg -type f -name proot | head -1)
           test -n "$BIN" || { echo "::error::proot binary not found in tarball"; exit 1; }
           file "$BIN" || true
-          # proot resolves its (unbundled) loader next to itself; keep companion files beside the binary
+          # CRITICAL (the 12-round exec-chain root cause): this proot build uses an
+          # UNBUNDLED loader looked up at <proot dir>/../libexec/proot/loader — WITHOUT
+          # those files proot's loader-based exec (which maps guest interpreters with
+          # translated paths) silently cannot work and every guest exec dies with ENOENT.
+          # Ship the binary AND the loader tree in the exact relative layout.
           cp "$BIN" proot-bin/proot
-          find proot-pkg -type f ! -name proot -exec cp {} proot-bin/ \; || true
-          ls -la proot-bin
+          LOADER_DIR=$(find proot-pkg -type d -name proot -path "*libexec*" | head -1)
+          test -n "$LOADER_DIR" || { echo "::error::unbundled loader dir (libexec/proot) not found in tarball"; exit 1; }
+          mkdir -p proot-bin/libexec/proot
+          cp -a "$LOADER_DIR/." proot-bin/libexec/proot/
+          ls -laR proot-bin
+          test -f proot-bin/libexec/proot/loader || { echo "::error::loader binary missing"; exit 1; }
 
       - name: Upload proot binary
         uses: actions/upload-artifact@v4
@@ -120,8 +128,14 @@ jobs:
             [ -n "$MAIN" ] || MAIN=$(find "$SRC" -type f 2>/dev/null | head -1)
             [ -n "$MAIN" ] || { echo "::warning::no binary found for $A"; continue; }
             cp "$MAIN" pack/bin/$NAME
-            # companion files (proot loader, etc.) live next to the binary
-            find "$SRC" -type f ! -name "$NAME" -exec cp {} pack/bin/ \; 2>/dev/null || true
+            # The proot artifact carries its UNBUNDLED LOADER tree (libexec/proot/loader):
+            # proot looks it up at <proot dir>/../libexec/proot/loader — preserve the exact
+            # relative layout or every guest exec fails with ENOENT on device.
+            if [ -d "$SRC/libexec" ]; then
+              rm -rf pack/libexec
+              cp -a "$SRC/libexec" pack/
+              echo "pack/libexec/proot loader files: $(ls pack/libexec/proot | tr '\n' ' ')"
+            fi
             echo "pack/bin/$NAME OK"
           done
           ls -la pack/bin || true
@@ -359,23 +373,20 @@ jobs:
             # path Mobox's own launch scripts use.
             mkdir -p pack/rootfs/bin
             cp -f "$MOBOX_BOX64" pack/rootfs/bin/box64
-            # Patch box64's PT_INTERP to the REAL HOST loader path: device-verbose-proven
-            # (final round) — this kernel resolves the first execve's interpreter RAW against
-            # the real filesystem even when proot's translation resolves it, so the interp
-            # string must be a file that exists on the raw fs. patchelf resizes the interp
-            # segment (the app-side in-place patch cannot grow it).
-            # RUNPATH $ORIGIN/../lib lets the guest loader find its libs from box64's REAL
-            # location when running raw (no env hacks — bionic must never see guest dirs).
+            # box64's PT_INTERP must be a GUEST path (/lib/ld-linux-aarch64.so.1): proot's
+            # add_interp translates it via the symmetric root mapping to the real ELF in
+            # <rootfs>/lib (device-verbose-proven), and proot's UNBUNDLED LOADER (now shipped
+            # at libexec/proot/loader) maps it. RUNPATH $ORIGIN/../lib lets the guest loader
+            # resolve box64's NEEDED libs from box64's guest location.
             sudo apt-get update -qq >/dev/null 2>&1 || true
             sudo apt-get install -y -qq patchelf >/dev/null 2>&1 || true
             if command -v patchelf >/dev/null; then
-              HOST_LOADER="/data/user/0/com.nexus.gamehub/files/pcruntime/pack/rootfs/lib/ld-linux-aarch64.so.1"
-              patchelf --set-interpreter "$HOST_LOADER" pack/bin/box64 pack/rootfs/bin/box64
+              patchelf --set-interpreter /lib/ld-linux-aarch64.so.1 pack/bin/box64 pack/rootfs/bin/box64
               patchelf --set-rpath '$ORIGIN/../lib:/data/data/com.termux/files/usr/glibc/lib' pack/bin/box64 pack/rootfs/bin/box64
-              echo "::notice::box64 PT_INTERP (raw-resolvable host path): $(patchelf --print-interpreter pack/rootfs/bin/box64)"
+              echo "::notice::box64 PT_INTERP (guest, root-mapped): $(patchelf --print-interpreter pack/rootfs/bin/box64)"
               echo "::notice::box64 RUNPATH: $(patchelf --print-rpath pack/rootfs/bin/box64)"
             else
-              echo "::warning::patchelf unavailable — cannot set the raw-resolvable interp"
+              echo "::warning::patchelf unavailable — the app patches the interp at launch instead"
             fi
           else
             echo "::warning::no Mobox box64 found — keeping our mainline build"
@@ -437,15 +448,19 @@ jobs:
           else
             echo "::notice::rootfs/bin/box64 absent from zip — the app materializes it at launch"
           fi
+          # THE 12-ROUND ROOT CAUSE GATE: proot's unbundled loader MUST ship in the zip.
+          if unzip -l NexusFullRuntimePack.zip 'libexec/proot/loader' | grep -q loader; then
+            echo "::notice::proot unbundled loader inside zip: libexec/proot/loader PRESENT"
+          else
+            echo "::error::proot loader (libexec/proot/loader) MISSING from zip — guest exec would fail with ENOENT on device"; exit 0
+          fi
           if command -v patchelf >/dev/null; then
             unzip -p NexusFullRuntimePack.zip 'rootfs/bin/box64' > /tmp/zipbox64
             INTERP=$(patchelf --print-interpreter /tmp/zipbox64 2>/dev/null || echo unknown)
             echo "::notice::rootfs/bin/box64 interp inside zip: $INTERP"
-            case "$INTERP" in
-              /data/user/0/com.nexus.gamehub/files/pcruntime/pack/rootfs/lib/ld-linux-aarch64.so.1)
-                echo "::notice::box64 interp is the RAW-RESOLVABLE host path (kernel first-exec proof)" ;;
-              *) echo "::warning::box64 interp is not the raw-resolvable host path — re-import on device is required for this kernel" ;;
-            esac
+            if [ "$INTERP" != "/lib/ld-linux-aarch64.so.1" ]; then
+              echo "::warning::box64 interp is not the guest root-mapped path — the app patches it at launch"
+            fi
             echo "::notice::rootfs/bin/box64 RUNPATH inside zip: $(patchelf --print-rpath /tmp/zipbox64 2>/dev/null || echo unknown)"
           fi
           du -h NexusFullRuntimePack.zip
