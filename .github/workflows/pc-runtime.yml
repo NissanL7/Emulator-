@@ -104,7 +104,10 @@ jobs:
             tail -10 proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
             exit 1
           }
-          file proot-bin/proot proot-bin/libexec/proot/loader proot-bin/libexec/proot/loader32 || true
+          # loader32 is optional (aarch64-only termux/proot builds ship no m32 loader)
+          FILES=(proot-bin/proot proot-bin/libexec/proot/loader)
+          [ -f proot-bin/libexec/proot/loader32 ] && FILES+=(proot-bin/libexec/proot/loader32)
+          file "${FILES[@]}" || true
 
       - name: Upload proot binary
         uses: actions/upload-artifact@v4

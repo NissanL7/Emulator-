@@ -44,10 +44,13 @@ class PcSessionLauncher(private val context: Context) {
             if (loader.isFile && loader.length() > 0 && isElf(loader)) return
             if (!loaderDir.isDirectory && !loaderDir.mkdirs()) return
             for (name in listOf("loader", "loader32")) {
-                context.assets.open("proot/$name").use { inp ->
-                    File(loaderDir, name).outputStream().use { inp.copyTo(it) }
+                // loader32 is optional: aarch64-only termux/proot builds ship no m32 loader
+                runCatching {
+                    context.assets.open("proot/$name").use { inp ->
+                        File(loaderDir, name).outputStream().use { inp.copyTo(it) }
+                    }
+                    File(loaderDir, name).setExecutable(true, false)
                 }
-                File(loaderDir, name).setExecutable(true, false)
             }
         }
     }

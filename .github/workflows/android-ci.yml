@@ -61,7 +61,14 @@ jobs:
             exit 1
           }
           mkdir -p app/src/main/assets/proot
-          cp -a /tmp/proot-bin/libexec/proot/loader /tmp/proot-bin/libexec/proot/loader32 app/src/main/assets/proot/
+          # loader (64-bit) is REQUIRED; loader32 is built only for 32-bit-capable
+          # arches — termux/proot on aarch64 ships no loader-m32, so it is optional.
+          cp -a /tmp/proot-bin/libexec/proot/loader app/src/main/assets/proot/
+          if [ -f /tmp/proot-bin/libexec/proot/loader32 ]; then
+            cp -a /tmp/proot-bin/libexec/proot/loader32 app/src/main/assets/proot/
+          else
+            echo "::warning::no loader32 in this proot build (expected on aarch64-only termux/proot)"
+          fi
           for F in app/src/main/assets/proot/*; do
             head -c4 "$F" | od -An -tx1 | grep -q "7f 45 4c 46" || { echo "::error::$F is not an ELF"; exit 1; }
           done
