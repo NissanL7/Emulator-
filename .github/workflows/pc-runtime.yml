@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   box64-arm64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     continue-on-error: true
     steps:
       - name: Checkout box64
@@ -72,7 +72,7 @@ jobs:
           path: box64/build/box64
 
   proot-arm64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     continue-on-error: true
     steps:
       - name: Checkout (for the build script)
@@ -111,7 +111,7 @@ jobs:
   pack:
     needs: [box64-arm64, proot-arm64]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     continue-on-error: true
     steps:
       - name: Download built components
@@ -208,7 +208,7 @@ jobs:
     # with proot but no box64.
     needs: [box64-arm64, proot-arm64]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     continue-on-error: true
     steps:
       - name: Checkout (needed for the inspect dump commit)

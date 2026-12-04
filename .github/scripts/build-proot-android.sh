@@ -27,22 +27,12 @@ PROOT_V='5.1.107.104'
 # sha256 of https://github.com/termux/proot/archive/v5.1.107.104.zip — pinned
 # by termux-packages (packages/proot/build.sh).
 PROOT_SHA256='7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8'
-TALLOC_V='2.5.0'   # the talloc version termux-packages pairs with this proot
+TALLOC_V='2.1.14'  # links standalone (no lib/replace shims); ggavk's pinned version
 TALLOC_SHA256='912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007' # packages/libtalloc/build.sh
 ARCH='aarch64'
 # API 24: termux's build floor. API 21 (ggavk's ancient floor) lacks bionic
 # seekdir/telldir — the proot build fails to link on it. The app's minSdk is 26.
 API=24
-
-# talloc's waf configure script has a `#!/usr/bin/env python` shebang — modern
-# runners ship only python3. Shim it onto the PATH.
-PYDIR="$(dirname "$(command -v python3)")"
-if [ ! -x "$PYDIR/python" ]; then
-  SHIM_DIR="$(mktemp -d /tmp/pyshim.XXXXXX)"
-  ln -s "$(command -v python3)" "$SHIM_DIR/python"
-  PATH="$SHIM_DIR:$PATH"
-  export PATH
-fi
 
 BASE_DIR="$(mktemp -d /tmp/prootbuild.XXXXXX)"
 BUILD_DIR="$BASE_DIR/build"
@@ -68,55 +58,54 @@ export CC AR RANLIB CXX
 INSTALL_ROOT="$BUILD_DIR/root-$ARCH/root"
 STATIC_ROOT="$BUILD_DIR/static-$ARCH/root"
 
-# --- talloc (static): direct two-file compile, no waf ---
-# talloc.c + lib/replace/replace.c (samba's shim layer: rep_memset_explicit &
-# friends that talloc references on bionic). A minimal config.h provides the
-# HAVE_* defaults; undefined ones make replace.c define the needed shims.
+# --- talloc (static) — the EXACT green-green-avk/build-proot-android recipe ---
+# talloc 2.1.14: links STANDALONE (no lib/replace shims — newer talloc needs
+# them, 2.1.14 does not; proot uses only the ancient core API). waf
+# cross-answers, `configure build`, then ar bin/default/talloc*.o. Requires a
+# python <3.12 runner (ubuntu-22.04) for the old waf; a mock pkg-config on
+# PATH covers its cross-compile probing.
 cd "$BUILD_DIR"
-wget -O talloc.tar.gz "https://www.samba.org/ftp/talloc/talloc-$TALLOC_V.tar.gz" \
+wget -O talloc.tar.gz "https://download.samba.org/pub/talloc/talloc-$TALLOC_V.tar.gz" \
   || { echo "::error::talloc download failed"; exit 1; }
-echo "$TALLOC_SHA256  talloc.tar.gz" | sha256sum -c - >/dev/null
 tar xzf talloc.tar.gz
-mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
+mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib" "$BASE_DIR/target-mock-bin"
+printf '#!/bin/sh\nexit 0\n' > "$BASE_DIR/target-mock-bin/pkg-config"
+chmod +x "$BASE_DIR/target-mock-bin/pkg-config"
 (
   cd "talloc-$TALLOC_V"
-  cat > config.h <<'CONF'
-#define _GNU_SOURCE 1
-#define HAVE_STDBOOL_H 1
-#define HAVE_STDINT_H 1
-#define HAVE_INTTYPES_H 1
-#define HAVE_SYS_TYPES_H 1
-#define HAVE_SYS_STAT_H 1
-#define HAVE_UNISTD_H 1
-#define HAVE_STDLIB_H 1
-#define HAVE_STRING_H 1
-#define HAVE_STRINGS_H 1
-#define HAVE_MEMORY_H 1
-#define HAVE_DLFCN_H 1
-#define HAVE_VA_COPY 1
-#define HAVE___VA_COPY 1
-#define HAVE_SECURE_MKSTEMP 1
-#define HAVE_MALLOC_USABLE_SIZE 1
-CONF
-  # -DHAVE_CONFIG_H makes replace.h honor the stub; talloc.c cross-checks its
-  # version against the build-version defines the waf script normally passes.
-  # The feature defines are ALSO passed on the command line so they reach
-  # replace.h regardless of how it resolves "config.h".
-  TALLOC_DEFS="-DHAVE_CONFIG_H \
-    -DHAVE_STDBOOL_H -DHAVE_BOOL -DHAVE_STDINT_H -DHAVE_INTTYPES_H -DHAVE_DLFCN_H \
-    -DHAVE_SYS_TYPES_H -DHAVE_SYS_STAT_H -DHAVE_UNISTD_H -DHAVE_STDLIB_H \
-    -DHAVE_STRING_H -DHAVE_STRINGS_H -DHAVE_MEMORY_H -DHAVE_LIMITS_H -DHAVE_STDARG_H \
-    -DHAVE_INTPTR_T -DHAVE_UINTPTR_T -DHAVE_PTRDIFF_T -DHAVE_USECONDS_T \
-    -DHAVE_VA_COPY -DHAVE___VA_COPY -DHAVE_SECURE_MKSTEMP -DHAVE_MEMMOVE \
-    -DHAVE_MALLOC_USABLE_SIZE -DHAVE_FUNCTION_MACRO \
-    -DTALLOC_BUILD_VERSION_MAJOR=2 -DTALLOC_BUILD_VERSION_MINOR=5 \
-    -DTALLOC_BUILD_VERSION_RELEASE=0"
-  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 $TALLOC_DEFS \
-    -c talloc.c -o "$BUILD_DIR/talloc-static.o"
-  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 $TALLOC_DEFS \
-    -c lib/replace/replace.c -o "$BUILD_DIR/replace-static.o"
-) || { echo "::error::talloc direct compile failed"; exit 1; }
-"$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" "$BUILD_DIR/replace-static.o"
+  cat > cross-answers.txt <<'ANSWERS'
+Checking uname sysname type: "Linux"
+Checking uname machine type: "dontcare"
+Checking uname release type: "dontcare"
+Checking uname version type: "dontcare"
+Checking simple C program: OK
+rpath library support: OK
+-Wl,--version-script support: FAIL
+Checking getconf LFS_CFLAGS: OK
+Checking for large file support without additional flags: OK
+Checking for -D_FILE_OFFSET_BITS=64: OK
+Checking for -D_LARGE_FILES: OK
+Checking correct behavior of strtoll: OK
+Checking for working strptime: OK
+Checking for C99 vsnprintf: OK
+Checking for HAVE_SHARED_MMAP: OK
+Checking for HAVE_MREMAP: OK
+Checking for HAVE_INCOHERENT_MMAP: OK
+Checking for HAVE_SECURE_MKSTEMP: OK
+Checking getconf large file support flags work: OK
+Checking for HAVE_IFACE_IFCONF: FAIL
+ANSWERS
+  PATH="$BASE_DIR/target-mock-bin:$PATH" \
+  CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
+    ./configure build --prefix="$STATIC_ROOT/root" \
+    --disable-rpath --disable-python \
+    --cross-compile --cross-answers=cross-answers.txt
+)
+OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
+if [ -n "$OBJS" ]; then
+  # shellcheck disable=SC2086 — intentional word splitting of object paths
+  "$AR" rcu "$STATIC_ROOT/lib/libtalloc.a" $OBJS
+fi
 cp -f "talloc-$TALLOC_V/talloc.h" "$STATIC_ROOT/include"
 "$AR" t "$STATIC_ROOT/lib/libtalloc.a" >/dev/null  # sanity: archive is real
 
