@@ -100,7 +100,16 @@ mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
 CONF
   # -DHAVE_CONFIG_H makes replace.h honor the stub; talloc.c cross-checks its
   # version against the build-version defines the waf script normally passes.
-  TALLOC_DEFS="-DHAVE_CONFIG_H -DTALLOC_BUILD_VERSION_MAJOR=2 -DTALLOC_BUILD_VERSION_MINOR=5"
+  # The feature defines are ALSO passed on the command line so they reach
+  # replace.h regardless of how it resolves "config.h".
+  TALLOC_DEFS="-DHAVE_CONFIG_H \
+    -DHAVE_STDBOOL_H -DHAVE_STDINT_H -DHAVE_INTTYPES_H -DHAVE_DLFCN_H \
+    -DHAVE_SYS_TYPES_H -DHAVE_SYS_STAT_H -DHAVE_UNISTD_H -DHAVE_STDLIB_H \
+    -DHAVE_STRING_H -DHAVE_STRINGS_H -DHAVE_MEMORY_H \
+    -DHAVE_VA_COPY -DHAVE___VA_COPY -DHAVE_SECURE_MKSTEMP \
+    -DHAVE_MALLOC_USABLE_SIZE \
+    -DTALLOC_BUILD_VERSION_MAJOR=2 -DTALLOC_BUILD_VERSION_MINOR=5 \
+    -DTALLOC_BUILD_VERSION_RELEASE=0"
   "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 $TALLOC_DEFS \
     -c talloc.c -o "$BUILD_DIR/talloc-static.o"
   "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 $TALLOC_DEFS \
