@@ -29,17 +29,18 @@ jobs:
 
       - name: Bundle proot's unbundled loader into APK assets
         run: |
-          # proot 0.15 (green-green-avk) looks up its loader at <proot dir>/../libexec/proot/loader
-          # (from /proc/self/exe). Packs imported BEFORE this loader shipped lack it and every
-          # guest exec ENOENTs. Shipping the loader in the APK lets the app materialize it into
-          # ANY imported pack at launch — no re-import required. (proot GPL-2.0; loader built by
-          # github.com/green-green-avk/build-proot-android, scripts MIT.)
-          mkdir -p app/src/main/assets/proot proot-pkg
-          curl -fsSL https://raw.githubusercontent.com/green-green-avk/build-proot-android/master/packages/proot-android-aarch64.tar.gz -o proot-pkg/p.tar.gz
-          tar xzf proot-pkg/p.tar.gz -C proot-pkg
-          LDIR=$(find proot-pkg -type d -name proot -path "*libexec*" | head -1)
-          test -n "$LDIR" || { echo "::error::loader dir not found in tarball"; exit 1; }
-          cp -a "$LDIR/loader" "$LDIR/loader32" app/src/main/assets/proot/
+          # proot looks up its loader at <proot dir>/../libexec/proot/loader (from
+          # /proc/self/exe). Packs imported BEFORE this loader shipped lack it and every
+          # guest exec ENOENTs. Shipping the loader in the APK lets the app materialize it
+          # into ANY imported pack at launch — no re-import required.
+          # The loader must come from the SAME proot build as the pack's bin/proot: both
+          # workflows build proot from the actively-maintained termux/proot fork, pinned
+          # to the version termux-packages ships (the previous green-green-avk 2023 build
+          # predates Android 15/16 ptrace hardening and leaked -ENOSYS into traced
+          # syscalls on the device — rounds 23-25). (proot GPL-2.0, talloc GPL-3.0.)
+          bash .github/scripts/build-proot-android.sh /tmp/proot-bin
+          mkdir -p app/src/main/assets/proot
+          cp -a /tmp/proot-bin/libexec/proot/loader /tmp/proot-bin/libexec/proot/loader32 app/src/main/assets/proot/
           for F in app/src/main/assets/proot/*; do
             head -c4 "$F" | od -An -tx1 | grep -q "7f 45 4c 46" || { echo "::error::$F is not an ELF"; exit 1; }
           done

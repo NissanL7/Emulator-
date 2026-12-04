@@ -12,7 +12,7 @@ established Termux-class setups use, and the same reason it works without root.
 | **Box64** (bionic, arm64) | Translates x86-64 Linux binaries to ARM64 | MIT | github.com/ptitSeb/box64 |
 | **Wine** (x86-64 build) | Windows API layer | LGPL-2.1 | winehq.org / your build |
 | **glibc rootfs** | Linux userland the guest binaries link against | varies (typically Ubuntu fs) | your chosen distro base |
-| **proot** (bionic, arm64, *optional*) | Guest linker isolation / path binding without root | GPL-2.0 | github.com/proot-me/proot |
+| **proot** (bionic, arm64, *optional*) | Guest linker isolation / path binding without root | GPL-2.0 | built from github.com/termux/proot (pinned to the version termux-packages ships — the build that works on modern Android 15/16 kernels; `.github/scripts/build-proot-android.sh`) |
 
 Nexus ships none of these (licensing + 500 MB+ size). You assemble the pack; Nexus validates,
 extracts and drives it.
@@ -29,7 +29,7 @@ redistributed today:
 | Contents | Notes |
 |---|---|
 | `bin/box64` | compiled by CI — MIT, source: github.com/ptitSeb/box64 |
-| `bin/proot` (+ `loader`, `proot-userland`) | prebuilt from github.com/green-green-avk/build-proot-android — proot GPL-2.0, scripts MIT, libtalloc GPL-3.0 |
+| `bin/proot` (+ `libexec/proot/loader`, `loader32`) | compiled by CI from github.com/termux/proot (pinned, sha256-verified, static libtalloc GPL-3.0) — proot GPL-2.0 |
 | `launch.json` | empty (defaults; add overrides if needed) |
 | `README-PACK.md` | pack contents + license attribution |
 

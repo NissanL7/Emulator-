@@ -1,0 +1,146 @@
+#!/bin/bash
+# Builds a self-contained Android (bionic) arm64 proot:
+#   <out>/proot + <out>/libexec/proot/{loader,loader32}
+#
+# Source: the ACTIVELY MAINTAINED termux/proot fork (the build that powers
+# proot-distro on modern Android 15/16 kernels), pinned to the exact version
+# termux-packages ships, verified against the sha256 termux-packages publishes.
+# talloc is compiled statically so the binary needs no external libs.
+#
+# WHY (rounds 23-25): the previously shipped proot build
+# (green-green-avk/build-proot-android, dormant since mid-2023) predates
+# modern Android kernel ptrace hardening. On an Android 16 device its
+# syscall-number rewrite path fails and its fallback LEAKS -ENOSYS into the
+# tracee: every traced chdir (wine prefix init!) and every child execve dies
+# with "Function not implemented" while the path translation itself is
+# perfectly healthy (device-proven with a full PROOT_VERBOSE=2 bisect,
+# screenshots 20261204-2148/2253-2255). Termux's fork carries the fixes that
+# make proot-distro work on these kernels.
+#
+# Output layout matches the proot-android-arm64 CI artifact and the pack
+# layout the app expects (loader resolved at <proot dir>/../libexec/proot).
+set -euo pipefail
+shopt -s nullglob
+
+OUT_DIR="${1:?usage: build-proot-android.sh <out-dir>}"
+PROOT_V='5.1.107.104'
+# sha256 of https://github.com/termux/proot/archive/v5.1.107.104.zip — pinned
+# by termux-packages (packages/proot/build.sh).
+PROOT_SHA256='7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8'
+TALLOC_V='2.5.0'   # the talloc version termux-packages pairs with this proot
+TALLOC_SHA256='912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007' # packages/libtalloc/build.sh
+ARCH='aarch64'
+API=21
+
+BASE_DIR="$(mktemp -d /tmp/prootbuild.XXXXXX)"
+BUILD_DIR="$BASE_DIR/build"
+mkdir -p "$BUILD_DIR"
+cleanup() { rm -rf "$BASE_DIR"; }
+trap cleanup EXIT
+
+# --- NDK toolchain (runner-provided) ---
+NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+if [ -z "$NDK" ]; then
+  NDK="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/* 2>/dev/null | sort -V | tail -1)"
+fi
+[ -n "$NDK" ] || { echo "::error::Android NDK not found (set ANDROID_NDK_LATEST_HOME)"; exit 1; }
+TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-$(uname -m)"
+CC="$TOOLCHAIN/bin/$ARCH-linux-android$API-clang"
+AR="$TOOLCHAIN/bin/llvm-ar"
+STRIP="$TOOLCHAIN/bin/llvm-strip"
+test -x "$CC" || { echo "::error::NDK clang not found at $CC"; exit 1; }
+export CC AR
+
+# --- talloc (static) ---
+# Primary: the waf cross-answers recipe proven for termux-proot Android builds
+# (github.com/wuxianggujun/Android-Proot-Builder). Fallback: direct single-file
+# compile (talloc.c is the whole library core and is standalone-compilable).
+cd "$BUILD_DIR"
+wget -q -O talloc.tar.gz "https://www.samba.org/ftp/talloc/talloc-$TALLOC_V.tar.gz"
+echo "$TALLOC_SHA256  talloc.tar.gz" | sha256sum -c - >/dev/null
+tar xzf talloc.tar.gz
+mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
+TALLOC_OK=false
+if (
+  cd "talloc-$TALLOC_V"
+  cat > cross-answers.txt <<'ANSWERS'
+Checking uname sysname type: "Linux"
+Checking uname machine type: "aarch64"
+Checking uname release type: "5.4.0"
+Checking uname version type: "#1 SMP PREEMPT"
+Checking getconf LFS_CFLAGS: NO
+Checking for large file support without additional flags: OK
+Checking for -D_FILE_OFFSET_BITS=64: OK
+Checking for -D_LARGE_FILES: OK
+Checking correct behavior of strtoll: OK
+Checking for working strptime: OK
+Checking for C99 vsnprintf: OK
+Checking for HAVE_SHARED_MMAP: OK
+Checking for HAVE_MREMAP: OK
+Checking for HAVE_INCOHERENT_MMAP: NO
+Checking for HAVE_SECURE_MKSTEMP: OK
+Checking for HAVE_IFACE_GETIFADDRS: OK
+Checking for HAVE_IFACE_AIX: NO
+Checking for HAVE_IFACE_IFCONF: NO
+Checking for HAVE_IFACE_IFREQ: NO
+Checking for HAVE_LITTLE_ENDIAN - runtime: OK
+Checking for HAVE_BIG_ENDIAN - runtime: NO
+rpath library support: OK
+-Wl,--version-script support: FAIL
+ANSWERS
+  ./configure --prefix="$STATIC_ROOT/root" --cross-compile \
+    --cross-answers=cross-answers.txt --disable-python --without-gettext
+  make -j"$(nproc)" V=1
+); then
+  OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc.c.*.o 2>/dev/null | head -8)"
+  if [ -n "$OBJS" ]; then
+    # shellcheck disable=SC2086 — intentional word splitting of object paths
+    "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" $OBJS && TALLOC_OK=true
+  fi
+fi
+if [ "$TALLOC_OK" != true ]; then
+  echo "::warning::talloc waf build failed — falling back to the direct single-file compile"
+  (
+    cd "talloc-$TALLOC_V"
+    "$CC" -O2 -I. -D_GNU_SOURCE -c talloc.c -o "$BUILD_DIR/talloc-static.o"
+  )
+  "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o"
+fi
+cp -f "talloc-$TALLOC_V/talloc.h" "$STATIC_ROOT/include"
+"$AR" t "$STATIC_ROOT/lib/libtalloc.a" >/dev/null  # sanity: archive is real
+
+# --- proot (termux fork, unbundled loader layout identical to the app's) ---
+cd "$BUILD_DIR"
+wget -q -O proot-src.zip "https://github.com/termux/proot/archive/refs/tags/v$PROOT_V.zip"
+echo "$PROOT_SHA256  proot-src.zip" | sha256sum -c - >/dev/null
+unzip -q proot-src.zip
+PROOT_DIR="$(find . -maxdepth 1 -type d -name 'proot-*' | sort | tail -1)"
+test -n "$PROOT_DIR" || { echo "::error::proot source dir not found after unzip"; exit 1; }
+cd "$PROOT_DIR/src"
+export CFLAGS="-I$STATIC_ROOT/include -DARG_MAX=131072 -DVERSION=\"$PROOT_V\""
+export LDFLAGS="-L$STATIC_ROOT/lib"
+export PROOT_UNBUNDLE_LOADER='../libexec/proot'
+make distclean >/dev/null 2>&1 || true
+make V=1 "PREFIX=$INSTALL_ROOT" install
+
+# --- assemble + strip + gates ---
+# The install rule writes the loader relative to the make CWD
+# (<source>/../libexec/proot) and the binary into PREFIX/bin — collect both.
+rm -rf "$OUT_DIR"
+mkdir -p "$OUT_DIR/libexec/proot"
+test -f "$INSTALL_ROOT/bin/proot" || { echo "::error::proot binary was not installed"; exit 1; }
+cp -f "$INSTALL_ROOT/bin/proot" "$OUT_DIR/proot"
+LOADER="$(find "$BUILD_DIR/proot-$PROOT_V" -type f -path '*libexec/proot/loader' | head -1)"
+LOADER32="$(find "$BUILD_DIR/proot-$PROOT_V" -type f -path '*libexec/proot/loader32' | head -1)"
+test -n "$LOADER" || { echo "::error::loader not found after install"; exit 1; }
+test -n "$LOADER32" || { echo "::error::loader32 not found after install"; exit 1; }
+cp -f "$LOADER" "$LOADER32" "$OUT_DIR/libexec/proot/"
+for FN in "$OUT_DIR/proot" "$OUT_DIR/libexec/proot/"*; do
+  "$STRIP" "$FN" || true
+done
+for FN in "$OUT_DIR/proot" "$OUT_DIR/libexec/proot/loader" "$OUT_DIR/libexec/proot/loader32"; do
+  test -f "$FN" || { echo "::error::$FN missing after build — the loader layout must match <proot dir>/../libexec/proot"; exit 1; }
+  head -c4 "$FN" | od -An -tx1 | grep -q "7f 45 4c 46" || { echo "::error::$FN is not an ELF"; exit 1; }
+done
+echo "=== built (termux/proot v$PROOT_V + talloc $TALLOC_V static) ==="
+ls -la "$OUT_DIR" "$OUT_DIR/libexec/proot"
