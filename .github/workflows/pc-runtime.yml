@@ -93,8 +93,8 @@ jobs:
           set -o pipefail
           bash .github/scripts/build-proot-android.sh proot-bin 2>&1 | tee proot-build.log || {
             echo "::error::proot build failed — filtered error lines follow"
-            grep -aiE "error|fatal|cannot|could not|unbound|undefined reference|not found" proot-build.log \
-              | grep -av "declaration of" | grep -av "Checking" | head -35 \
+            grep -aiE "error:|fatal|cannot|could not|unbound|undefined (symbol|reference)" proot-build.log \
+              | grep -av "declaration of" | grep -av "Checking" | grep -av "Wno-error" | head -30 \
               | while IFS= read -r L; do echo "::error::$L"; done
             echo "::error::--- last 10 lines ---"
             tail -10 proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
