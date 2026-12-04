@@ -113,7 +113,10 @@ ANSWERS
   # reuses the cross compiler instead of re-probing for 'gcc' in PATH.
   # ./configure is samba's SH wrapper that execs `python .../waf` — the python
   # shim (PATH) makes that work on runners without `python`.
-  ./configure build --prefix="$STATIC_ROOT/root" \
+  # Modern NDK clang treats implicit function declarations as ERRORS (samba's
+  # lib/replace test programs rely on the old warning behavior).
+  CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
+    ./configure build --prefix="$STATIC_ROOT/root" \
     --disable-rpath \
     --disable-python \
     --cross-compile \
@@ -129,6 +132,16 @@ if [ "$TALLOC_OK" != true ]; then
   echo "::warning::talloc waf build failed — falling back to the direct single-file compile"
   (
     cd "talloc-$TALLOC_V"
+    # talloc.c -> lib/replace/replace.h includes "config.h" unconditionally:
+    # reuse the waf-generated one when it exists, else a minimal stub.
+    if [ ! -f config.h ]; then
+      cp -f bin/default/config.h . 2>/dev/null || cat > config.h <<'CONF'
+#define _GNU_SOURCE 1
+#define HAVE_VA_COPY 1
+#define HAVE___VA_COPY 1
+#define HAVE_SECURE_MKSTEMP 1
+CONF
+    fi
     "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -c talloc.c -o "$BUILD_DIR/talloc-static.o"
   ) && "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" && TALLOC_OK=true
 fi
