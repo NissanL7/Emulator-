@@ -359,19 +359,23 @@ jobs:
             # path Mobox's own launch scripts use.
             mkdir -p pack/rootfs/bin
             cp -f "$MOBOX_BOX64" pack/rootfs/bin/box64
-            # Patch box64's PT_INTERP to the ROOT-MAPPED guest loader path: the exec becomes
-            # proot-distro-shaped (bash-style /lib/ld-linux interp) — the symmetric root
-            # binding is the only translation involved, and it is the one translation
-            # device-verbose-proven to survive proot's first-exec interp machinery (the
-            # asymmetric mirror bind missed there: execve ENOENT on an API 36 device).
-            # The app applies the same patch in-place at launch for older imports.
+            # Patch box64's PT_INTERP to the REAL HOST loader path: device-verbose-proven
+            # (final round) — this kernel resolves the first execve's interpreter RAW against
+            # the real filesystem even when proot's translation resolves it, so the interp
+            # string must be a file that exists on the raw fs. patchelf resizes the interp
+            # segment (the app-side in-place patch cannot grow it).
+            # RUNPATH $ORIGIN/../lib lets the guest loader find its libs from box64's REAL
+            # location when running raw (no env hacks — bionic must never see guest dirs).
             sudo apt-get update -qq >/dev/null 2>&1 || true
             sudo apt-get install -y -qq patchelf >/dev/null 2>&1 || true
             if command -v patchelf >/dev/null; then
-              patchelf --set-interpreter /lib/ld-linux-aarch64.so.1 pack/bin/box64 pack/rootfs/bin/box64
-              echo "::notice::box64 PT_INTERP patched: $(patchelf --print-interpreter pack/rootfs/bin/box64)"
+              HOST_LOADER="/data/user/0/com.nexus.gamehub/files/pcruntime/pack/rootfs/lib/ld-linux-aarch64.so.1"
+              patchelf --set-interpreter "$HOST_LOADER" pack/bin/box64 pack/rootfs/bin/box64
+              patchelf --set-rpath '$ORIGIN/../lib:/data/data/com.termux/files/usr/glibc/lib' pack/bin/box64 pack/rootfs/bin/box64
+              echo "::notice::box64 PT_INTERP (raw-resolvable host path): $(patchelf --print-interpreter pack/rootfs/bin/box64)"
+              echo "::notice::box64 RUNPATH: $(patchelf --print-rpath pack/rootfs/bin/box64)"
             else
-              echo "::warning::patchelf unavailable — the app patches the interp at launch instead"
+              echo "::warning::patchelf unavailable — cannot set the raw-resolvable interp"
             fi
           else
             echo "::warning::no Mobox box64 found — keeping our mainline build"
@@ -437,9 +441,12 @@ jobs:
             unzip -p NexusFullRuntimePack.zip 'rootfs/bin/box64' > /tmp/zipbox64
             INTERP=$(patchelf --print-interpreter /tmp/zipbox64 2>/dev/null || echo unknown)
             echo "::notice::rootfs/bin/box64 interp inside zip: $INTERP"
-            if [ "$INTERP" != "/lib/ld-linux-aarch64.so.1" ]; then
-              echo "::warning::box64 interp not the root-mapped path in this zip — the app patches it at launch"
-            fi
+            case "$INTERP" in
+              /data/user/0/com.nexus.gamehub/files/pcruntime/pack/rootfs/lib/ld-linux-aarch64.so.1)
+                echo "::notice::box64 interp is the RAW-RESOLVABLE host path (kernel first-exec proof)" ;;
+              *) echo "::warning::box64 interp is not the raw-resolvable host path — re-import on device is required for this kernel" ;;
+            esac
+            echo "::notice::rootfs/bin/box64 RUNPATH inside zip: $(patchelf --print-rpath /tmp/zipbox64 2>/dev/null || echo unknown)"
           fi
           du -h NexusFullRuntimePack.zip
 

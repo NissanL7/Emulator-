@@ -221,9 +221,11 @@ object PcRuntimePack {
      * larger real sibling, and it is not an ELF. The repair copies the real sibling over
      * the stub — idempotent, bounded to rootfs lib trees, safe to run on every launch.
      */
-    /** Guest-interp path patched into box64: resolved by the SYMMETRIC root mapping
-     *  (rootfs<->/) — the one translation device-verbose-proven to work for proot's
-     *  first-exec interp machinery in every run. proot-distro ships exactly this shape. */
+    /** Guest-interp path patched into box64 by THIS app (legacy imports): resolved by the
+     *  symmetric root mapping under proot. Fresh packs from CI carry a REAL HOST PATH
+     *  instead (see patchBox64Interp) because this device's kernel resolves the first
+     *  execve's interpreter RAW against the real filesystem — a guest-only path ENOENTs
+     *  even when proot's translation resolves it (device-verbose-proven). */
     const val GUEST_INTERP: String = "/lib/ld-linux-aarch64.so.1"
 
     private fun leInt(b: ByteArray, o: Int): Int {
@@ -263,14 +265,11 @@ object PcRuntimePack {
     }.getOrNull()
 
     /**
-     * Rewrites box64's ELF PT_INTERP IN PLACE to the root-mapped guest loader path
-     * ([GUEST_INTERP]). The Mobox box64 ships PT_INTERP = the Termux glibc loader path,
-     * whose translation depends on the ASYMMETRIC mirror binding — device-verbose-proven
-     * unreliable inside proot's first-exec interp machinery (add_interp fell back to the
-     * root mapping and missed, ENOENT). The root-mapped guest path uses the symmetric
-     * root binding only. Length-safe (the new path is SHORTER — the tail is NUL-padded),
-     * idempotent, pure JVM, no external tools. Returns true when the interp now equals
-     * the target path.
+     * Rewrites box64's ELF PT_INTERP IN PLACE to [GUEST_INTERP] — but ONLY when the
+     * current interp does not resolve to a REAL file on the raw filesystem (this app's
+     * heuristic for legacy imports; CI packs carry a longer real-host-path interp that
+     * cannot be stored in the existing segment and MUST NOT be overwritten).
+     * Length-safe (the target is shorter — the tail is NUL-padded), idempotent, pure JVM.
      */
     fun patchBox64Interp(file: File): Boolean = runCatching {
         if (!file.isFile || !isElfFile(file.path)) return false
@@ -288,11 +287,17 @@ object PcRuntimePack {
                 val pOffset = leLong(ph, 8)
                 val pFilesz = leLong(ph, 32)
                 if (pFilesz <= 1 || pFilesz > 4096) return false
-                if (pFilesz <= GUEST_INTERP.length) return false
                 raf.seek(pOffset)
                 val cur = ByteArray(pFilesz.toInt()).also { raf.readFully(it) }
                 val curStr = cur.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
-                if (curStr == GUEST_INTERP) return true // already patched
+                if (curStr.startsWith("/")) {
+                    // A CI-packed real-host-path interp: already raw-resolvable — keep it.
+                    if (File(curStr).isFile) return true
+                    // Already the guest path with nothing to improve (segment too small
+                    // for a real-host path): leave as-is, proot's translation handles it.
+                    if (curStr == GUEST_INTERP) return true
+                }
+                if (pFilesz <= GUEST_INTERP.length) return false
                 if (!curStr.startsWith("/")) return false // not an interp-style string
                 val buf = ByteArray(pFilesz.toInt()) // NUL-filled tail
                 GUEST_INTERP.toByteArray(Charsets.US_ASCII).copyInto(buf)
@@ -303,6 +308,16 @@ object PcRuntimePack {
             false
         }
     }.getOrDefault(false)
+
+    /**
+     * True when box64's interpreter string points at a file that EXISTS on the raw
+     * (untranslated) filesystem — the condition this device's kernel requires for the
+     * first execve to succeed. Used for an honest pack-check diagnostic: a legacy pack
+     * (interp = guest-only path) cannot be fixed in place when the segment is too small
+     * and needs a re-import of the CI-packed binary.
+     */
+    fun box64InterpRawResolvable(file: File): Boolean =
+        readBox64Interp(file)?.let { File(it).isFile } == true
 
     private fun healFlattenedSymlinks(rootfs: String) {
         runCatching {
@@ -575,7 +590,10 @@ object PcRuntimePack {
                 }
                 warnings += "pack-check: loader=${probe(components.guestLoaderPath)}"
                 warnings += "pack-check: box64=${probe(components.box64Path)}"
-                warnings += "pack-check: box64 interp=${components.box64Path?.let { readBox64Interp(File(it)) } ?: "n/a"} (target $GUEST_INTERP)"
+                val interpNow = components.box64Path?.let { readBox64Interp(File(it)) }
+                val rawOk = components.box64Path?.let { box64InterpRawResolvable(File(it)) } == true
+                warnings += "pack-check: box64 interp=$interpNow raw-resolvable=$rawOk" +
+                    if (!rawOk) " — RE-IMPORT the pack (interp must point to a real file for this device's kernel)" else ""
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
                 warnings += "pack-check: PROOT_NO_SECCOMP=1, box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
