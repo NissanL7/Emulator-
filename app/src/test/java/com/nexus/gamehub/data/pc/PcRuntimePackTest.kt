@@ -238,7 +238,15 @@ class PcRuntimePackTest {
             assertFalse("no loader arg", plan.command.contains("/lib/ld-linux-aarch64.so.1"))
             assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })
             assertEquals("1", plan.environment["PROOT_NO_SECCOMP"])
-            assertEquals("2", plan.environment["PROOT_VERBOSE"])
+            // Verbose was stripped once the exec chain was device-proven.
+            assertEquals(null, plan.environment["PROOT_VERBOSE"])
+            // Wine-env stage (Mobox-exact): guest PATH finds toybox via the /system bind
+            // (only when running on Android — the sandbox has no /system); winegstreamer/
+            // mscoree disabled so wine proceeds without them.
+            assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })
+            if (File("/system/bin").isDirectory) assertTrue(plan.command.contains("/system"))
+            assertEquals("/bin:/usr/bin:/system/bin", plan.environment["PATH"])
+            assertEquals("winegstreamer=disabled,mscoree=disabled", plan.environment["WINEDLLOVERRIDES"])
             assertTrue(
                 "no host LD_LIBRARY_PATH may leak (bionic linker would ingest the guest's text libc.so script)",
                 plan.environment["LD_LIBRARY_PATH"] == null ||

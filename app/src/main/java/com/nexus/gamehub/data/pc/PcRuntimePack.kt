@@ -545,6 +545,15 @@ object PcRuntimePack {
                     warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
                 }
                 cmd.add("--kill-on-exit")
+                // The guest shell scripts (wine's startup helpers) call grep/sed/sh: the
+                // guest glibc tree has no coreutils, but ANDROID ships toybox at /system/bin.
+                // Bind the host /system at the same guest path (proot's own android
+                // start-script model) and give the guest a PATH that finds it. The 127
+                // exits of wine's helper scripts on device were exactly this.
+                if (File("/system/bin").isDirectory) {
+                    cmd.add("-b")
+                    cmd.add("/system")
+                }
                 box64Exec?.let { cmd.add(it) }
                 cmd.add(wineGuest)
                 cmd.add("/nexusrom/" + exe.name)
@@ -555,10 +564,13 @@ object PcRuntimePack {
                 // guest aarch64 loader finds its libs via its compiled-in default paths
                 // (/lib…) inside the root mapping, and box64's own search path is the
                 // guest-absolute BOX64_LD_LIBRARY_PATH set above.
-                // Diagnostic ground truth for one run: proot prints every path translation
-                // (level 2). The console shows exactly what the failing exec resolved to —
-                // remove once the exec chain is proven on device.
-                env["PROOT_VERBOSE"] = "2"
+                // Guest-absolute PATH: /bin and /usr/bin come from the rootfs, /system/bin
+                // from the /system bind (toybox grep/sed/sh for wine's helper scripts).
+                env["PATH"] = "/bin:/usr/bin:/system/bin"
+                // Mobox-exact wine env: their launch stack disables winegstreamer (the
+                // gstreamer-1.0 lookup stalled the run) and mscoree (.NET) — wine proceeds
+                // without them. Keep WINEDEBUG=-all (already set) for clean console output.
+                env["WINEDLLOVERRIDES"] = "winegstreamer=disabled,mscoree=disabled"
                 // PROOT_LOADER: absolute-path override for proot's unbundled loader —
                 // immune to any /proc/self/exe relative-layout issue. Without this loader
                 // file proot cannot map guest interpreters (the 12-round root cause).
