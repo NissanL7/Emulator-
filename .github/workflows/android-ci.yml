@@ -44,8 +44,10 @@ jobs:
           sudo apt-get install -y -qq python2
           sudo ln -sf /usr/bin/python2 /usr/local/bin/python
           bash .github/scripts/build-proot-android.sh /tmp/proot-bin 2>&1 | tee /tmp/proot-build.log || {
+            # the dump must NEVER die on its own grep pipeline exits
+            set +e
             echo "::error::proot build failed — filtered error lines follow"
-            grep -aiE "error:|fatal|cannot|could not|unbound|undefined (symbol|reference)" /tmp/proot-build.log \
+            grep -aiE "error:|fatal|cannot|could not|unbound|undefined (symbol|reference)|FAILED|failure|denied|missing" /tmp/proot-build.log \
               | grep -av "declaration of" | grep -av "Checking" | grep -av "Wno-error" | head -30 \
               | while IFS= read -r L; do echo "::error::$L"; done
             # annotation-friendly context: the log region around the LAST error
@@ -58,6 +60,8 @@ jobs:
               | paste -sd'|' - | cut -c1-3500 | fold -w 900 | sed 's/^/::error::CTX /'
             echo "::error::CTX3 make stage (last make/proot lines):"
             grep -an -a "GNUmakefile\|make\[" /tmp/proot-build.log | tail -6 | paste -sd'|' - | cut -c1-3000 | fold -w 900 | sed 's/^/::error::MK /'
+            echo "::error::CTX4 unconditional log tail:"
+            tail -8 /tmp/proot-build.log | paste -sd'|' - | cut -c1-3200 | fold -w 900 | sed 's/^/::error::TAIL /'
             exit 1
           }
           mkdir -p app/src/main/assets/proot
