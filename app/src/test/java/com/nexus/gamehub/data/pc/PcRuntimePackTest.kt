@@ -234,6 +234,12 @@ class PcRuntimePackTest {
             val rsCanon = File(tmp, "rootfs").canonicalPath.trimEnd('/')
             assertFalse("identity rootfs bind must not exist", plan.command.contains("$rsCanon:$rsCanon"))
             assertFalse("no glue bind", plan.command.any { it.endsWith(":/nexusbox64") })
+            // The wine prefix lives INSIDE the rootfs (Mobox-exact): no prefix bind, and
+            // buildLaunchPlan creates it on the host rootfs tree.
+            assertFalse("no prefix bind", plan.command.any { it.endsWith(":/nexusprefix") || it.endsWith(":/wineprefix") })
+            assertTrue(File(tmp, "rootfs/wineprefix").isDirectory)
+            assertEquals("/wineprefix", plan.environment["WINEPREFIX"])
+            assertEquals("/wineprefix", plan.environment["HOME"])
             assertFalse("no loader-first chain", plan.command.contains("--library-path"))
             assertFalse("no loader arg", plan.command.contains("/lib/ld-linux-aarch64.so.1"))
             assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })

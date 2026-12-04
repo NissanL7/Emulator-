@@ -471,7 +471,8 @@ object PcRuntimePack {
                 }
                 // proot itself needs a HOST-writable scratch dir (PROOT_TMP_DIR) — without it
                 // it cannot create its glue rootfs and every execve fails ("can't create
-                // temporary directory: Permission denied"). The wineprefix dir doubles as it.
+                // temporary directory: Permission denied"). Dedicated host dir (proot-only;
+                // the wine prefix lives inside the rootfs).
                 env["PROOT_TMP_DIR"] = winePrefixDir
                 // Seccomp-based syscall filtering can miss the FIRST execve's entry-stop on
                 // some modern Android kernels: that first exec then runs RAW against the real
@@ -481,7 +482,17 @@ object PcRuntimePack {
                 // escape hatch restores classic, reliable PTRACE_SYSCALL tracing.
                 env["PROOT_NO_SECCOMP"] = "1"
                 // The prefix is bound INTO the guest; wine sees guest paths only.
-                val prefixGuest = "/nexusprefix"
+                // The wine prefix lives INSIDE the rootfs (Mobox-exact: their prefix is a
+                // plain directory in the glibc tree). Device-proven: a host bind for the
+                // prefix yields "cannot use directory /nexusprefix: Function not
+                // implemented" (proot's extension chain mishandles fs ops on that bound
+                // dir); a rootfs-internal path is plain fs ops through the root mapping.
+                val prefixGuest = "/wineprefix"
+                val prefixDir = components.rootfsPath?.let { File(File(it), "wineprefix") }
+                val prefixReady = prefixDir?.let { runCatching { it.mkdirs(); it.isDirectory }.getOrDefault(false) } ?: false
+                if (!prefixReady) {
+                    warnings += "wine prefix directory could not be created inside the rootfs — wine will fail to initialize it."
+                }
                 env["WINEPREFIX"] = prefixGuest
                 env["HOME"] = prefixGuest
                 env["TMPDIR"] = prefixGuest
@@ -520,7 +531,7 @@ object PcRuntimePack {
                     "-0",
                     "-R", components.rootfsPath ?: "/",
                     "-b", "$exeDir:/nexusrom",
-                    "-b", "$winePrefixDir:$prefixGuest",
+                    // NO prefix bind: the prefix lives inside the rootfs (see prefixGuest).
                 )
                 if (components.rootfsPath != null) {
                     cmd.add("-b")

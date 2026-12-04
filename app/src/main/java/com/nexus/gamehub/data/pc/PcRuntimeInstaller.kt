@@ -15,7 +15,9 @@ import java.util.zip.ZipInputStream
 class PcRuntimeInstaller(private val context: Context) {
 
     val packDir: File = File(context.filesDir, "pcruntime/pack").apply { mkdirs() }
-    val prefixDir: File = File(context.filesDir, "pcruntime/wineprefix").apply { mkdirs() }
+    /** Host-side proot scratch (PROOT_TMP_DIR) — proot-only; the wine prefix lives
+     *  INSIDE the rootfs (created at launch) to avoid bind-related fs op failures. */
+    val prootTmpDir: File = File(context.filesDir, "pcruntime/proottmp").apply { mkdirs() }
     private val metaFile = File(context.filesDir, "pcruntime/pack.json")
 
     data class InstallResult(
@@ -168,8 +170,8 @@ class PcRuntimeInstaller(private val context: Context) {
         packDir.deleteRecursively()
         metaFile.delete()
         // Prefix survives removal? No — wipe it too; games cannot run without the pack anyway.
-        prefixDir.deleteRecursively()
-        prefixDir.mkdirs()
+        prootTmpDir.deleteRecursively()
+        prootTmpDir.mkdirs()
     }
 
     private fun persistMeta(bytes: Long, count: Int, components: PcRuntimePack.Components) {

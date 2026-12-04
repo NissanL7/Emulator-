@@ -65,7 +65,7 @@ class PcSessionLauncher(private val context: Context) {
         return PcRuntimePack.buildLaunchPlan(
             components = components,
             exePath = exePath,
-            winePrefixDir = installer.prefixDir.absolutePath,
+            winePrefixDir = installer.prootTmpDir.absolutePath,
         )
     }
 
@@ -82,7 +82,7 @@ class PcSessionLauncher(private val context: Context) {
         }
         // proot needs host dirs up-front: its scratch (PROOT_TMP_DIR) and the prefix
         // bind source. Guest-side paths are created by wine inside the rootfs bind.
-        installer.prefixDir.mkdirs()
+        installer.prootTmpDir.mkdirs()
         plan.environment["PROOT_TMP_DIR"]?.let { java.io.File(it).mkdirs() }
 
         // Self-heal exec bits: java.util.zip drops unix permissions when a pack ZIP is
