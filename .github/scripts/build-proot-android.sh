@@ -79,7 +79,10 @@ echo "$TALLOC_SHA256  talloc.tar.gz" | sha256sum -c - >/dev/null
 tar xzf talloc.tar.gz
 mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
 TALLOC_OK=false
-if (
+# The waf run may exit nonzero on its TEST programs (bionic lacks some symbols
+# they link; modern clang errors on implicit decls) while talloc.o itself built
+# fine — harvest the objects regardless of the waf exit code.
+(
   cd "talloc-$TALLOC_V"
   cat > cross-answers.txt <<'ANSWERS'
 Checking uname sysname type: "Linux"
@@ -113,20 +116,19 @@ ANSWERS
   # reuses the cross compiler instead of re-probing for 'gcc' in PATH.
   # ./configure is samba's SH wrapper that execs `python .../waf` — the python
   # shim (PATH) makes that work on runners without `python`.
-  # Modern NDK clang treats implicit function declarations as ERRORS (samba's
-  # lib/replace test programs rely on the old warning behavior).
-  CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
+  # replace.h demands __STDC_WANT_LIB_EXT1__; modern NDK clang treats implicit
+  # function declarations as ERRORS (samba's test programs rely on warnings).
+  CFLAGS="-D__STDC_WANT_LIB_EXT1__=1 -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
     ./configure build --prefix="$STATIC_ROOT/root" \
     --disable-rpath \
     --disable-python \
     --cross-compile \
     --cross-answers=cross-answers.txt
-); then
-  OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
-  if [ -n "$OBJS" ]; then
-    # shellcheck disable=SC2086 — intentional word splitting of object paths
-    "$AR" rcu "$STATIC_ROOT/lib/libtalloc.a" $OBJS && TALLOC_OK=true
-  fi
+) || true
+OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
+if [ -n "$OBJS" ]; then
+  # shellcheck disable=SC2086 — intentional word splitting of object paths
+  "$AR" rcu "$STATIC_ROOT/lib/libtalloc.a" $OBJS && TALLOC_OK=true
 fi
 if [ "$TALLOC_OK" != true ]; then
   echo "::warning::talloc waf build failed — falling back to the direct single-file compile"
@@ -142,7 +144,7 @@ if [ "$TALLOC_OK" != true ]; then
 #define HAVE_SECURE_MKSTEMP 1
 CONF
     fi
-    "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -c talloc.c -o "$BUILD_DIR/talloc-static.o"
+    "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 -c talloc.c -o "$BUILD_DIR/talloc-static.o"
   ) && "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" && TALLOC_OK=true
 fi
 [ "$TALLOC_OK" = true ] || { echo "::error::talloc static library could not be built"; exit 1; }
