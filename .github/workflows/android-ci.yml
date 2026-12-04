@@ -49,7 +49,7 @@ jobs:
               | grep -av "declaration of" | grep -av "Checking" | grep -av "Wno-error" | head -30 \
               | while IFS= read -r L; do echo "::error::$L"; done
             echo "::error::--- last 10 lines ---"
-            tail -10 /tmp/proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
+            tail -25 /tmp/proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
             exit 1
           }
           mkdir -p app/src/main/assets/proot
