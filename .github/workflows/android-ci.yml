@@ -49,6 +49,8 @@ jobs:
               | grep -av "declaration of" | grep -av "Checking" | grep -av "Wno-error" | head -30 \
               | while IFS= read -r L; do echo "::error::$L"; done
             # annotation-friendly context: the log region around the LAST error
+            echo "::error::CTX0 waf exit + objects:"
+            grep -a "waf-exit\|objects found" /tmp/proot-build.log | paste -sd'|' - | cut -c1-1500 | fold -w 900 | sed 's/^/::error::WAF /'
             echo "::error::CTX1 harvest/prefix state:"
             grep -a "talloc harvest" /tmp/proot-build.log | head -2 | while IFS= read -r L; do echo "::error::$L"; done
             echo "::error::CTX2 last-error neighborhood (joined):"

@@ -20,7 +20,6 @@
 # Output layout matches the proot-android-arm64 CI artifact and the pack
 # layout the app expects (loader resolved at <proot dir>/../libexec/proot).
 set -euo pipefail
-shopt -s nullglob
 
 OUT_DIR="${1:?usage: build-proot-android.sh <out-dir>}"
 PROOT_V='5.1.107.104'
@@ -100,7 +99,10 @@ ANSWERS
     ./configure build --prefix="$INSTALL_ROOT" \
     --disable-rpath --disable-python \
     --cross-compile --cross-answers=cross-answers.txt
-) || true   # waf may exit nonzero on probing; the object harvest decides
+)
+WAF_EXIT=$?
+echo "talloc waf-exit: $WAF_EXIT"
+echo "talloc objects found: $(find "talloc-$TALLOC_V" -name 'talloc*.o' 2>/dev/null | tr '\n' ' ')"
 OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
 echo "talloc harvest: OBJS=[$OBJS] AR=$AR STATIC_ROOT=$STATIC_ROOT"
 if [ -n "$OBJS" ]; then
