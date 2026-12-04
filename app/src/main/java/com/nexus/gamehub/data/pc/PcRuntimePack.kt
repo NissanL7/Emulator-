@@ -126,13 +126,15 @@ object PcRuntimePack {
             "$root/usr/bin/wine", "$root/wine/bin/wine", "$root/bin/wine", "$root/usr/bin/wine64",
         )
 
-        val rootfs = findRootfs(root)?.also { healFlattenedSymlinks(it) }
-        val box64 = binCandidates.firstOrNull { isUsableFile(it) }
-            // Mobox-style packs keep box64 inside the rootfs (it runs under proot there)
-            ?: rootfs?.let { rs ->
-                listOf("$rs/bin/box64", "$rs/usr/bin/box64", "$rs/usr/local/bin/box64")
-                    .firstOrNull { isUsableFile(it) }
-            }
+        val rootfs = findRootfs(root)?.also { healPack(root, it) }
+        val box64 = rootfs?.let { rs ->
+            // ROOTFS-FIRST (device-verbose-proven): the mirror bind serves box64 at the
+            // Termux path, and a rootfs-internal file makes the FIRST exec resolve to a
+            // REAL file on the real filesystem — bind-glue placeholders (proot's -b
+            // file:/guest/path glue) ENOENT on the first exec on-device.
+            listOf("$rs/bin/box64", "$rs/usr/bin/box64", "$rs/usr/local/bin/box64")
+                .firstOrNull { isUsableFile(it) }
+        } ?: binCandidates.firstOrNull { isUsableFile(it) }
         val proot = prootCandidates.firstOrNull { isUsableFile(it) }
         val wine = wineCandidates.firstOrNull { isUsableFile(it) }
             ?: rootfs?.let { rs ->
@@ -226,6 +228,32 @@ object PcRuntimePack {
                     dir.walkTopDown().filter { it.isFile }.forEach { healFlattenedLink(it) }
                 }
             }
+        }
+    }
+
+    /**
+     * Materializes box64 INSIDE the rootfs when the pack only ships it at the pack level:
+     * the mirror bind (rootfs -> Termux glibc path) then serves it at exactly the path
+     * Mobox's launch scripts use, and — decisively — the FIRST exec of the session
+     * resolves to a real file on the real filesystem. proot's first exec of a file-bind
+     * GLUE placeholder (-b file:/guest/path) ENOENTs on-device even though the binding
+     * itself is valid (verbose-proven), so the session must start with a rootfs-internal
+     * path. Idempotent; skips silently when the rootfs is not writable.
+     */
+    private fun healPack(packRoot: String, rootfs: String) {
+        healFlattenedSymlinks(rootfs)
+        runCatching {
+            val src = listOf("box64", "bin/box64", "usr/bin/box64", "usr/local/bin/box64")
+                .map { File(packRoot, it) }
+                .firstOrNull { it.isFile && isElfFile(it.path) && it.length() > 65536 } ?: return
+            val binDir = File(rootfs, "bin")
+            if (!binDir.isDirectory && !binDir.mkdirs()) return
+            val dst = File(binDir, "box64")
+            val healthy = dst.isFile && isElfFile(dst.path) && dst.length() > 65536
+            if (!healthy) {
+                src.copyTo(dst, overwrite = true)
+            }
+            dst.setExecutable(true, false)
         }
     }
 
