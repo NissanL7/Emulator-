@@ -32,6 +32,16 @@ TALLOC_SHA256='912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007'
 ARCH='aarch64'
 API=21
 
+# talloc's waf configure script has a `#!/usr/bin/env python` shebang — modern
+# runners ship only python3. Shim it onto the PATH.
+PYDIR="$(dirname "$(command -v python3)")"
+if [ ! -x "$PYDIR/python" ]; then
+  SHIM_DIR="$(mktemp -d /tmp/pyshim.XXXXXX)"
+  ln -s "$(command -v python3)" "$SHIM_DIR/python"
+  PATH="$SHIM_DIR:$PATH"
+  export PATH
+fi
+
 BASE_DIR="$(mktemp -d /tmp/prootbuild.XXXXXX)"
 BUILD_DIR="$BASE_DIR/build"
 mkdir -p "$BUILD_DIR"

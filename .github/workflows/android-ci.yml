@@ -38,7 +38,12 @@ jobs:
           # to the version termux-packages ships (the previous green-green-avk 2023 build
           # predates Android 15/16 ptrace hardening and leaked -ENOSYS into traced
           # syscalls on the device — rounds 23-25). (proot GPL-2.0, talloc GPL-3.0.)
-          bash .github/scripts/build-proot-android.sh /tmp/proot-bin
+          set -o pipefail
+          bash .github/scripts/build-proot-android.sh /tmp/proot-bin 2>&1 | tee /tmp/proot-build.log || {
+            echo "::error::proot build failed — last 40 lines follow"
+            tail -40 /tmp/proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
+            exit 1
+          }
           mkdir -p app/src/main/assets/proot
           cp -a /tmp/proot-bin/libexec/proot/loader /tmp/proot-bin/libexec/proot/loader32 app/src/main/assets/proot/
           for F in app/src/main/assets/proot/*; do
