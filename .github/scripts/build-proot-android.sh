@@ -30,7 +30,9 @@ PROOT_SHA256='7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8'
 TALLOC_V='2.5.0'   # the talloc version termux-packages pairs with this proot
 TALLOC_SHA256='912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007' # packages/libtalloc/build.sh
 ARCH='aarch64'
-API=21
+# API 24: termux's build floor. API 21 (ggavk's ancient floor) lacks bionic
+# seekdir/telldir — the proot build fails to link on it. The app's minSdk is 26.
+API=24
 
 # talloc's waf configure script has a `#!/usr/bin/env python` shebang — modern
 # runners ship only python3. Shim it onto the PATH.
@@ -160,7 +162,7 @@ unzip -q proot-src.zip
 PROOT_DIR="$(find . -maxdepth 1 -type d -name 'proot-*' | sort | tail -1)"
 test -n "$PROOT_DIR" || { echo "::error::proot source dir not found after unzip"; exit 1; }
 cd "$PROOT_DIR/src"
-export CFLAGS="-I$STATIC_ROOT/include -DARG_MAX=131072 -DVERSION=\"$PROOT_V\""
+export CFLAGS="-I$STATIC_ROOT/include -DARG_MAX=131072 -DVERSION=\"$PROOT_V\" -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations"
 export LDFLAGS="-L$STATIC_ROOT/lib"
 export PROOT_UNBUNDLE_LOADER='../libexec/proot'
 make distclean >/dev/null 2>&1 || true
