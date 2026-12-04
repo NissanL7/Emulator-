@@ -133,6 +133,12 @@ class PcSessionLauncher(private val context: Context) {
         try {
             // Honest pre-exec diagnostics: what THIS device's pack actually contains.
             plan.warnings.forEach { onOutput(it) }
+            // Full plan echo: the exact argv + env the session runs with — screenshots
+            // become fully interpretable (which binds, which init, which env won).
+            if (plan.command.isNotEmpty()) {
+                onOutput("[plan] argv: " + plan.command.joinToString(" "))
+                onOutput("[plan] env: " + plan.environment.entries.joinToString(" ") { "${it.key}=${it.value}" })
+            }
             hostPreProbe(onOutput)
             val process = ProcessBuilder(plan.command).apply {
                 redirectErrorStream(true)

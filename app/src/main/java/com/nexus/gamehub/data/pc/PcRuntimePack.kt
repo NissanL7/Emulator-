@@ -228,23 +228,29 @@ object PcRuntimePack {
      *  even when proot's translation resolves it (device-verbose-proven). */
     const val GUEST_INTERP: String = "/lib/ld-linux-aarch64.so.1"
 
-    /** DIAGNOSTIC probe script (materialized into the bound exe dir at launch): POSIX sh,
-     *  runs under the host's own bionic toybox as the proot INIT command — zero box64,
-     *  zero glibc, zero wine involvement in the chdir battery — then execs the exact
-     *  same wine argv ($1 wine, $2 exe) so one session yields the full bisect. */
+    /** DIAGNOSTIC probe script (materialized into the bound exe dir at launch): runs under
+     *  the ROOTFS'S OWN glibc shell as the proot INIT command — the exact exec shape of the
+     *  device-proven box64→wine chain (guest ELF, root-mapped interp resolved by proot's
+     *  loader; a bionic /system/bin/sh init died ENOSYS at the init execve, screenshot
+     *  214826) — bisects the prefix/chdir/bind visibility, then execs the exact same wine
+     *  argv ($1 wine, $2 exe) so one session yields the full bisect. */
     const val PROBE_SCRIPT_NAME: String = "nexus-probe.sh"
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] === native chdir bisect (toybox sh under proot, no box64/glibc/wine) ==="
-echo "[nxprobe] sh=$0 uid=$(id -u 2>/dev/null) gid=$(id -g 2>/dev/null)"
-echo "[nxprobe] ls -ld /wineprefix:"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
+echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
+echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PATH=${'$'}PATH"
+echo "[nxprobe] --- /wineprefix battery (the round-23 blocker) ---"
 ls -ld /wineprefix 2>&1
 cd /wineprefix 2>&1; echo "[nxprobe] cd /wineprefix -> $?"
-echo "[nxprobe] pwd=$(pwd 2>&1)"
-mkdir /wineprefix/.nxprobe 2>&1; echo "[nxprobe] mkdir /wineprefix/.nxprobe -> $?"
-cd /wineprefix/.nxprobe 2>&1; echo "[nxprobe] cd /wineprefix/.nxprobe -> $?"
+mkdir -p /wineprefix/.nxprobe 2>&1; echo "[nxprobe] mkdir .nxprobe -> $?"
+cd /wineprefix/.nxprobe 2>&1; echo "[nxprobe] cd subdir -> $?"
 cd / 2>&1; echo "[nxprobe] cd / -> $?"
-echo "[nxprobe] open-readonly /wineprefix test:"
-( exec 3</wineprefix && echo "[nxprobe] open /wineprefix RDONLY -> ok" ) 2>&1 || echo "[nxprobe] open /wineprefix RDONLY -> fail"
-echo "[nxprobe] handoff: exec $1 $2"
+echo "[nxprobe] --- bind visibility (scaffold-dependent binds) ---"
+ls -ld /system/bin/toybox 2>&1 | head -1
+ls -ld /proc/self 2>&1 | head -1
+ls -ld /dev/urandom 2>&1 | head -1
+ls -ld /nexusrom 2>&1 | head -1
+echo "[nxprobe] --- handoff ---"
+echo "[nxprobe] exec $1 $2"
 exec "$1" "$2"
 """
 
@@ -418,13 +424,28 @@ exec "$1" "$2"
     )
 
     /**
+     * Guest-absolute path of a shell inside [components]' rootfs (a glibc ELF — the exec
+     * shape device-proven to work through proot's loader: box64→wine), or null when the
+     * rootfs carries none. Used as the diagnostic probe's init command.
+     */
+    private fun guestShellPath(components: Components): String? {
+        val rootfs = components.rootfsPath ?: return null
+        for (candidate in listOf("bin/bash", "usr/bin/bash", "bin/sh", "usr/bin/sh")) {
+            if (File(rootfs, candidate).isFile) return "/" + candidate
+        }
+        return null
+    }
+
+    /**
      * Builds the exact argv + environment for launching [exePath]. Pure function — covered by
      * unit tests. The exe's parent directory is always bound/made visible to the session.
      *
-     * When [probeScript] is set (DIAGNOSTIC mode), the session instead runs a POSIX shell
-     * probe script (the file must be inside the bound exe dir, hence a guest path) which
-     * bisects the chdir failure with the exact same proot config: the probe runs BEFORE any
-     * box64/glibc/wine involvement and ends with an exec handoff into the normal wine argv.
+     * When [probeScript] is set (DIAGNOSTIC mode), the session instead runs the probe script
+     * under the rootfs's own glibc shell (the file must be inside the bound exe dir, hence a
+     * guest path) which bisects the chdir failure with the exact same proot config: the probe
+     * runs BEFORE any box64/wine involvement and ends with an exec handoff into the normal
+     * wine argv. When no guest shell exists the plan falls back to the normal argv (honest
+     * warning emitted).
      */
     fun buildLaunchPlan(
         components: Components,
@@ -516,12 +537,51 @@ exec "$1" "$2"
                 // dir); a rootfs-internal path is plain fs ops through the root mapping.
                 val prefixGuest = "/wineprefix"
                 val prefixDir = components.rootfsPath?.let { File(File(it), "wineprefix") }
+                // Scaffold dirs: proot canonicalizes EVERY binding's guest path THROUGH the
+                // rootfs (path/canon.c substitute_binding_stat). Missing components push
+                // proot into its GLUE machinery (path/glue.c build_glue): mode-0 dirs in the
+                // rootfs or, worse, the GLUE TEMP DIR BOUND INTO THE GUEST — bound-dir fs ops
+                // are the "Function not implemented" family device-proven in rounds 23–24
+                // (chdir(proot-tmp-XXX)/chdir("/") ENOSYS, execve ENOSYS at the init exec).
+                // These are every component our binds' guest paths need:
+                //  - wineprefix: the prefix itself;
+                //  - system: the -b /system bind (toybox for wine's helper scripts);
+                //  - dev/proc/sys/tmp/run: proot -R's RECOMMENDED binds ("/dev/", "/proc/",
+                //    ...) so real Android /dev (urandom), /proc (/proc/self — wineserver!)
+                //    and /sys actually get bound instead of glue-dropped;
+                //  - var/run: the recommended dbus-socket bind walk;
+                //  - data/data/com.termux/files/usr: the Mobox glibc bind's guest path
+                //    (<rootfs>:/data/data/com.termux/files/usr/glibc).
+                if (components.rootfsPath != null) {
+                    val scaffold = listOf(
+                        "wineprefix", "system", "dev", "proc", "sys", "tmp", "run", "var/run",
+                        "data/data/com.termux/files/usr",
+                    )
+                    var scaffoldOk = true
+                    for (d in scaffold) {
+                        val f = File(components.rootfsPath, d)
+                        val ok = runCatching { f.mkdirs(); f.isDirectory }.getOrDefault(false)
+                        if (!ok) scaffoldOk = false
+                    }
+                    warnings += "pack-check: rootfs scaffold dirs " +
+                        (if (scaffoldOk) "ensured (no glue path for proot's bind canonicalization)" else "partially FAILED (see log)") +
+                        ": wineprefix system dev proc sys tmp run var/run data/…/usr"
+                }
                 val prefixReady = prefixDir?.let { runCatching { it.mkdirs(); it.isDirectory }.getOrDefault(false) } ?: false
                 if (!prefixReady) {
                     warnings += "wine prefix directory could not be created inside the rootfs — wine will fail to initialize it."
                 }
                 env["WINEPREFIX"] = prefixGuest
-                env["HOME"] = prefixGuest
+                // HOME: MUST be a HOST-EXISTING path. proot's -R unconditionally binds $HOME
+                // (src/cli/proot.h recommended_bindings) with host side = $HOME as-is; a
+                // nonexistent host side registers a DEAD binding at the guest prefix path
+                // that SHADOWS the root mapping exactly there — wine's chdir("/wineprefix")
+                // hit that dead binding and died "Function not implemented" (device-proven
+                // rounds 23–24; the proot source-verified root cause). Point HOME at the
+                // rootfs-internal prefix dir AS THE HOST SEES IT: the $HOME bind then
+                // canonicalizes onto a real dir, and /wineprefix resolves through the clean
+                // root mapping. Wine itself uses WINEPREFIX (still the guest path).
+                env["HOME"] = prefixDir?.canonicalPath ?: prefixGuest
                 env["TMPDIR"] = prefixGuest
                 // BOX64_LD_LIBRARY_PATH must be GUEST paths — box64 runs inside the rootfs.
                 if (components.rootfsPath != null) {
@@ -593,17 +653,28 @@ exec "$1" "$2"
                     cmd.add("/system")
                 }
                 if (probeScript != null) {
-                    // DIAGNOSTIC mode (chdir-ENOSYS bisect, screenshot 205859): run the probe
-                    // script as the proot init command — native bionic toybox sh, NO box64,
-                    // NO glibc — then exec into the exact same wine argv. /system/bin/sh is
-                    // a HOST path that is also the GUEST path (the /system bind maps it
-                    // 1:1), so proot detranslates it cleanly.
-                    cmd.add("/system/bin/sh")
-                    cmd.add(probeScript)
-                    cmd.add(wineGuest)
-                    cmd.add("/nexusrom/" + exe.name)
-                    env["PROOT_VERBOSE"] = "2"
-                    warnings += "probe: DIAGNOSTIC chdir bisect active — native /system/bin/sh runs the chdir battery, then execs wine unchanged (PROOT_VERBOSE=2)"
+                    // DIAGNOSTIC mode (chdir-ENOSYS bisect, screenshots 205859/214826): run
+                    // the probe script as the proot INIT command under the ROOTFS'S OWN
+                    // glibc shell — the exact exec shape of the device-proven box64→wine
+                    // chain (guest ELF + root-mapped interp via proot's loader). The first
+                    // probe attempt used /system/bin/sh (bionic interp OUTSIDE the rootfs):
+                    // its init execve translated through the root mapping to
+                    // <rootfs>/system/bin/sh and died "Function not implemented" — bionic
+                    // init execs are not a safe shape on this device.
+                    val shellGuest = guestShellPath(components)
+                    if (shellGuest != null) {
+                        cmd.add(shellGuest)
+                        cmd.add(probeScript)
+                        cmd.add(wineGuest)
+                        cmd.add("/nexusrom/" + exe.name)
+                        env["PROOT_VERBOSE"] = "2"
+                        warnings += "probe: DIAGNOSTIC chdir bisect active — guest shell $shellGuest runs the battery, then execs wine unchanged (PROOT_VERBOSE=2)"
+                    } else {
+                        warnings += "probe: no shell found in the rootfs (bin/bash, usr/bin/bash, bin/sh, usr/bin/sh) — running the normal argv; the HOST pre-probe still applies"
+                        box64Exec?.let { cmd.add(it) }
+                        cmd.add(wineGuest)
+                        cmd.add("/nexusrom/" + exe.name)
+                    }
                 } else {
                     box64Exec?.let { cmd.add(it) }
                     cmd.add(wineGuest)

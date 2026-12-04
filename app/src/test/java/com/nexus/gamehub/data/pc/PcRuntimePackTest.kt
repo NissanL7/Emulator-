@@ -240,7 +240,9 @@ class PcRuntimePackTest {
             assertFalse("no prefix bind", plan.command.any { it.endsWith(":/nexusprefix") || it.endsWith(":/wineprefix") })
             assertTrue(File(tmp, "rootfs/wineprefix").isDirectory)
             assertEquals("/wineprefix", plan.environment["WINEPREFIX"])
-            assertEquals("/wineprefix", plan.environment["HOME"])
+            // HOME = the rootfs-internal prefix AS THE HOST SEES IT (proot's -R binds $HOME;
+            // a nonexistent host side = a dead binding shadowing /wineprefix — round-23 cause).
+            assertEquals(File(tmp, "rootfs/wineprefix").canonicalPath, plan.environment["HOME"])
             assertFalse("no loader-first chain", plan.command.contains("--library-path"))
             assertFalse("no loader arg", plan.command.contains("/lib/ld-linux-aarch64.so.1"))
             assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })
@@ -348,22 +350,29 @@ class PcRuntimePackTest {
     }
 
     @Test
-    fun `probe mode runs the chdir bisect script as proot init then execs wine`() {
+    fun `probe mode runs the guest-shell bisect script as proot init then execs wine`() {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
         try {
-            val components = PcRuntimePack.Components("/pack/usr/bin/proot", null, "/usr/bin/wine", "/fs", "/fs/lib/ld-linux-aarch64.so.1", "proot")
+            // The rootfs must carry a shell for the probe init (the device-proven glibc exec shape).
+            File(tmp, "rootfs/bin").mkdirs()
+            File(tmp, "rootfs/bin/bash").writeText("ELF-bash")
+            val components = PcRuntimePack.Components(
+                "/pack/usr/bin/proot", null, "/usr/bin/wine",
+                File(tmp, "rootfs").absolutePath, File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").absolutePath, "proot",
+            )
             val plan = PcRuntimePack.buildLaunchPlan(
                 components, exe.absolutePath, "/prefix",
                 probeScript = "/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME,
             )
             val cmd = plan.command
-            // The probe REPLACES the box64 argv as the proot init command...
-            assertEquals("/system/bin/sh", cmd[cmd.size - 4])
+            // The probe REPLACES the box64 argv as the proot init command (guest shell)...
+            assertEquals("/bin/bash", cmd[cmd.size - 4])
             assertEquals("/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME, cmd[cmd.size - 3])
             // ...but keeps the exact wine argv as the probe's exec handoff ($1 $2).
             assertEquals("/usr/bin/wine", cmd[cmd.size - 2])
             assertEquals("/nexusrom/" + exe.name, cmd[cmd.size - 1])
-            // Same binds, same flag set: NO identity binds, kill-on-exit, /system bind when present.
+            // Same binds, same flag set: NO identity binds, kill-on-exit.
             assertTrue(cmd.contains("--kill-on-exit"))
             assertEquals(1, cmd.count { it == "-R" })
             assertEquals(2, cmd.count { it == "-b" })
@@ -376,6 +385,35 @@ class PcRuntimePackTest {
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$1\" \"\$2\""))
         } finally {
             exe.delete()
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `probe mode without a guest shell falls back to the normal argv`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
+        try {
+            // Rootfs WITHOUT any shell.
+            File(tmp, "rootfs/usr/lib").mkdirs()
+            val components = PcRuntimePack.Components(
+                "/pack/usr/bin/proot", "/pack/bin/box64", "/usr/bin/wine",
+                File(tmp, "rootfs").absolutePath, File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").absolutePath, "proot",
+            )
+            val plan = PcRuntimePack.buildLaunchPlan(
+                components, exe.absolutePath, "/prefix",
+                probeScript = "/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME,
+            )
+            // Normal argv: box64 stays the init command.
+            val wineIdx = plan.command.indexOf("/usr/bin/wine")
+            assertTrue(wineIdx > 0)
+            assertTrue(plan.command[wineIdx - 1].endsWith("box64"))
+            // Honest fallback warning, no verbose leak.
+            assertTrue(plan.warnings.any { it.startsWith("probe: no shell found") })
+            assertNull(plan.environment["PROOT_VERBOSE"])
+        } finally {
+            exe.delete()
+            tmp.deleteRecursively()
         }
     }
 
@@ -387,12 +425,42 @@ class PcRuntimePackTest {
             val plan = PcRuntimePack.buildLaunchPlan(components, exe.absolutePath, "/prefix")
             assertNull(plan.environment["PROOT_VERBOSE"])
             assertFalse(plan.command.contains("/system/bin/sh"))
+            // HOME points at the rootfs-internal prefix AS THE HOST SEES IT — proot's -R
+            // binds $HOME unconditionally; a nonexistent host side registers a dead binding
+            // at /wineprefix that shadows the root mapping (device-proven round-23 cause).
+            assertEquals("/fs/wineprefix", plan.environment["HOME"])
             // box64 stays the proot init command (device-proven exec chain).
             val wineIdx = plan.command.indexOf("/usr/bin/wine")
             assertTrue(wineIdx > 0)
             assertTrue(plan.command[wineIdx - 1].endsWith("box64"))
         } finally {
             exe.delete()
+        }
+    }
+
+    @Test
+    fun `scaffold dirs are ensured inside the rootfs so proot never builds glue`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
+        try {
+            val rootfs = File(tmp, "rootfs")
+            val components = PcRuntimePack.Components(
+                "/pack/usr/bin/proot", "/pack/bin/box64", "/usr/bin/wine",
+                rootfs.absolutePath, File(rootfs, "lib/ld-linux-aarch64.so.1").absolutePath, "proot",
+            )
+            PcRuntimePack.buildLaunchPlan(components, exe.absolutePath, "/prefix")
+            // Every component of OUR binds' + proot -R's recommended binds' guest paths must
+            // pre-exist; missing ones push proot into build_glue (mode-0 dirs or a BOUND GLUE
+            // TEMP DIR — the "Function not implemented" family device-proven rounds 23-24).
+            for (d in listOf(
+                "wineprefix", "system", "dev", "proc", "sys", "tmp", "run", "var/run",
+                "data/data/com.termux/files/usr",
+            )) {
+                assertTrue("missing scaffold dir: $d", File(rootfs, d).isDirectory)
+            }
+        } finally {
+            exe.delete()
+            tmp.deleteRecursively()
         }
     }
 
