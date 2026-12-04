@@ -92,14 +92,18 @@ mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
 #define HAVE_STRING_H 1
 #define HAVE_STRINGS_H 1
 #define HAVE_MEMORY_H 1
+#define HAVE_DLFCN_H 1
 #define HAVE_VA_COPY 1
 #define HAVE___VA_COPY 1
 #define HAVE_SECURE_MKSTEMP 1
 #define HAVE_MALLOC_USABLE_SIZE 1
 CONF
-  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 \
+  # -DHAVE_CONFIG_H makes replace.h honor the stub; talloc.c cross-checks its
+  # version against the build-version defines the waf script normally passes.
+  TALLOC_DEFS="-DHAVE_CONFIG_H -DTALLOC_BUILD_VERSION_MAJOR=2 -DTALLOC_BUILD_VERSION_MINOR=5"
+  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 $TALLOC_DEFS \
     -c talloc.c -o "$BUILD_DIR/talloc-static.o"
-  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 \
+  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 $TALLOC_DEFS \
     -c lib/replace/replace.c -o "$BUILD_DIR/replace-static.o"
 ) || { echo "::error::talloc direct compile failed"; exit 1; }
 "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" "$BUILD_DIR/replace-static.o"
