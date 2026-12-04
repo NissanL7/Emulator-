@@ -68,88 +68,31 @@ export CC AR RANLIB CXX
 INSTALL_ROOT="$BUILD_DIR/root-$ARCH/root"
 STATIC_ROOT="$BUILD_DIR/static-$ARCH/root"
 
-# --- talloc (static) ---
-# EXACTLY termux-packages' own libtalloc build recipe (packages/libtalloc/
-# build.sh): their cross-answers list, their configure flags, and their
-# bin/default/talloc*.o static-archive step — proven for talloc 2.5.0 on
-# Android cross-compiles. Fallback: direct single-file compile with
-# -Ilib/replace (talloc.c includes replace.h from the samba replace tree).
+# --- talloc (static): direct two-file compile, no waf ---
+# talloc.c + lib/replace/replace.c (samba's shim layer: rep_memset_explicit &
+# friends that talloc references on bionic). A minimal config.h provides the
+# HAVE_* defaults; undefined ones make replace.c define the needed shims.
 cd "$BUILD_DIR"
 wget -O talloc.tar.gz "https://www.samba.org/ftp/talloc/talloc-$TALLOC_V.tar.gz" \
   || { echo "::error::talloc download failed"; exit 1; }
 echo "$TALLOC_SHA256  talloc.tar.gz" | sha256sum -c - >/dev/null
 tar xzf talloc.tar.gz
 mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
-TALLOC_OK=false
-# The waf run may exit nonzero on its TEST programs (bionic lacks some symbols
-# they link; modern clang errors on implicit decls) while talloc.o itself built
-# fine — harvest the objects regardless of the waf exit code.
 (
   cd "talloc-$TALLOC_V"
-  cat > cross-answers.txt <<'ANSWERS'
-Checking uname sysname type: "Linux"
-Checking uname machine type: "dontcare"
-Checking uname release type: "dontcare"
-Checking uname version type: "dontcare"
-Checking simple C program: OK
-building library support: OK
-Checking for large file support: OK
-Checking for -D_FILE_OFFSET_BITS=64: OK
-Checking for WORDS_BIGENDIAN: OK
-Checking for C99 vsnprintf: OK
-Checking for HAVE_SECURE_MKSTEMP: OK
-rpath library support: OK
--Wl,--version-script support: FAIL
-Checking correct behavior of strtoll: OK
-Checking correct behavior of strptime: OK
-Checking for HAVE_IFACE_GETIFADDRS: OK
-Checking for HAVE_IFACE_IFCONF: OK
-Checking for HAVE_IFACE_IFREQ: OK
-Checking getconf LFS_CFLAGS: OK
-Checking for large file support without additional flags: OK
-Checking for working strptime: OK
-Checking for HAVE_SHARED_MMAP: OK
-Checking for HAVE_MREMAP: OK
-Checking for HAVE_INCOHERENT_MMAP: OK
-Checking getconf large file support flags work: OK
-ANSWERS
-  # ggavk's proven single-invocation style: `configure build` configures AND
-  # builds in the same waf env (CC from the environment), so the build phase
-  # reuses the cross compiler instead of re-probing for 'gcc' in PATH.
-  # ./configure is samba's SH wrapper that execs `python .../waf` — the python
-  # shim (PATH) makes that work on runners without `python`.
-  # replace.h demands __STDC_WANT_LIB_EXT1__; modern NDK clang treats implicit
-  # function declarations as ERRORS (samba's test programs rely on warnings).
-  CFLAGS="-D__STDC_WANT_LIB_EXT1__=1 -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
-    ./configure build --prefix="$STATIC_ROOT/root" \
-    --disable-rpath \
-    --disable-python \
-    --cross-compile \
-    --cross-answers=cross-answers.txt
-) || true
-OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
-if [ -n "$OBJS" ]; then
-  # shellcheck disable=SC2086 — intentional word splitting of object paths
-  "$AR" rcu "$STATIC_ROOT/lib/libtalloc.a" $OBJS && TALLOC_OK=true
-fi
-if [ "$TALLOC_OK" != true ]; then
-  echo "::warning::talloc waf build failed — falling back to the direct single-file compile"
-  (
-    cd "talloc-$TALLOC_V"
-    # talloc.c -> lib/replace/replace.h includes "config.h" unconditionally:
-    # reuse the waf-generated one when it exists, else a minimal stub.
-    if [ ! -f config.h ]; then
-      cp -f bin/default/config.h . 2>/dev/null || cat > config.h <<'CONF'
+  cat > config.h <<'CONF'
 #define _GNU_SOURCE 1
 #define HAVE_VA_COPY 1
 #define HAVE___VA_COPY 1
 #define HAVE_SECURE_MKSTEMP 1
+#define HAVE_MALLOC_USABLE_SIZE 1
 CONF
-    fi
-    "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 -c talloc.c -o "$BUILD_DIR/talloc-static.o"
-  ) && "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" && TALLOC_OK=true
-fi
-[ "$TALLOC_OK" = true ] || { echo "::error::talloc static library could not be built"; exit 1; }
+  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 \
+    -c talloc.c -o "$BUILD_DIR/talloc-static.o"
+  "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -D__STDC_WANT_LIB_EXT1__=1 \
+    -c lib/replace/replace.c -o "$BUILD_DIR/replace-static.o"
+) || { echo "::error::talloc direct compile failed"; exit 1; }
+"$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" "$BUILD_DIR/replace-static.o"
 cp -f "talloc-$TALLOC_V/talloc.h" "$STATIC_ROOT/include"
 "$AR" t "$STATIC_ROOT/lib/libtalloc.a" >/dev/null  # sanity: archive is real
 
