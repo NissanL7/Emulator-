@@ -22,6 +22,11 @@
 set -euo pipefail
 
 OUT_DIR="${1:?usage: build-proot-android.sh <out-dir>}"
+# absolute OUT_DIR: the script cd's around ($BUILD_DIR, source dirs) and its
+# EXIT trap deletes $BASE_DIR — a relative out-dir would be created relative to
+# the CWD at write time and swept by the cleanup.
+mkdir -p "$OUT_DIR"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 PROOT_V='5.1.107.104'
 # sha256 of https://github.com/termux/proot/archive/v5.1.107.104.zip — pinned
 # by termux-packages (packages/proot/build.sh).
@@ -160,14 +165,19 @@ cp -f "$INSTALL_ROOT/bin/proot" "$OUT_DIR/proot"
 LOADER="$(find "$BUILD_DIR/proot-$PROOT_V" -type f -path '*libexec/proot/loader' | head -1)"
 LOADER32="$(find "$BUILD_DIR/proot-$PROOT_V" -type f -path '*libexec/proot/loader32' | head -1)"
 test -n "$LOADER" || { echo "::error::loader not found after install"; exit 1; }
-test -n "$LOADER32" || { echo "::error::loader32 not found after install"; exit 1; }
-cp -f "$LOADER" "$LOADER32" "$OUT_DIR/libexec/proot/"
+cp -f "$LOADER" "$OUT_DIR/libexec/proot/"
+# loader32 is optional: aarch64-only builds may ship no m32 loader
+if [ -n "$LOADER32" ]; then cp -f "$LOADER32" "$OUT_DIR/libexec/proot/"; fi
 for FN in "$OUT_DIR/proot" "$OUT_DIR/libexec/proot/"*; do
   "$STRIP" "$FN" || true
 done
-for FN in "$OUT_DIR/proot" "$OUT_DIR/libexec/proot/loader" "$OUT_DIR/libexec/proot/loader32"; do
+for FN in "$OUT_DIR/proot" "$OUT_DIR/libexec/proot/loader"; do
   test -f "$FN" || { echo "::error::$FN missing after build — the loader layout must match <proot dir>/../libexec/proot"; exit 1; }
   head -c4 "$FN" | od -An -tx1 | grep -q "7f 45 4c 46" || { echo "::error::$FN is not an ELF"; exit 1; }
 done
+if [ -f "$OUT_DIR/libexec/proot/loader32" ]; then
+  head -c4 "$OUT_DIR/libexec/proot/loader32" | od -An -tx1 | grep -q "7f 45 4c 46" \
+    || { echo "::error::loader32 is not an ELF"; exit 1; }
+fi
 echo "=== built (termux/proot v$PROOT_V + talloc $TALLOC_V static) ==="
 ls -la "$OUT_DIR" "$OUT_DIR/libexec/proot"
