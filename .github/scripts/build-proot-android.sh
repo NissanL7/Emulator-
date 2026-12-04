@@ -61,6 +61,9 @@ STRIP="$TOOLCHAIN/bin/llvm-strip"
 test -x "$CC" || { echo "::error::NDK clang not found at $CC"; exit 1; }
 export CC AR
 
+INSTALL_ROOT="$BUILD_DIR/root-$ARCH/root"
+STATIC_ROOT="$BUILD_DIR/static-$ARCH/root"
+
 # --- talloc (static) ---
 # Primary: the waf cross-answers recipe proven for termux-proot Android builds
 # (github.com/wuxianggujun/Android-Proot-Builder). Fallback: direct single-file
