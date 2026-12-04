@@ -91,6 +91,10 @@ jobs:
           # publishes, talloc linked statically, loader unbundled to the exact
           # layout the app expects (<proot dir>/../libexec/proot/loader).
           set -o pipefail
+          # talloc 2.1.14's bundled waf is python2-only; jammy still ships it
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python2
+          sudo ln -sf /usr/bin/python2 /usr/local/bin/python
           bash .github/scripts/build-proot-android.sh proot-bin 2>&1 | tee proot-build.log || {
             echo "::error::proot build failed — filtered error lines follow"
             grep -aiE "error:|fatal|cannot|could not|unbound|undefined (symbol|reference)" proot-build.log \
