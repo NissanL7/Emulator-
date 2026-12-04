@@ -221,6 +221,89 @@ object PcRuntimePack {
      * larger real sibling, and it is not an ELF. The repair copies the real sibling over
      * the stub — idempotent, bounded to rootfs lib trees, safe to run on every launch.
      */
+    /** Guest-interp path patched into box64: resolved by the SYMMETRIC root mapping
+     *  (rootfs<->/) — the one translation device-verbose-proven to work for proot's
+     *  first-exec interp machinery in every run. proot-distro ships exactly this shape. */
+    const val GUEST_INTERP: String = "/lib/ld-linux-aarch64.so.1"
+
+    private fun leInt(b: ByteArray, o: Int): Int {
+        var v = 0
+        for (i in 3 downTo 0) v = (v shl 8) or (b[o + i].toInt() and 0xFF)
+        return v
+    }
+
+    private fun leLong(b: ByteArray, o: Int): Long {
+        var v = 0L
+        for (i in 7 downTo 0) v = (v shl 8) or (b[o + i].toLong() and 0xFF)
+        return v
+    }
+
+    /** Reads box64's ELF PT_INTERP string (ELF64 LE only; null when absent/foreign). */
+    fun readBox64Interp(file: File): String? = runCatching {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val head = ByteArray(64).also { raf.readFully(it) }
+            if (head[4] != 2.toByte() || head[5] != 1.toByte()) return null
+            val phOff = leLong(head, 0x20)
+            val phEnt = ((head[0x36].toInt() and 0xFF) or ((head[0x37].toInt() and 0xFF) shl 8))
+            val phNum = ((head[0x38].toInt() and 0xFF) or ((head[0x39].toInt() and 0xFF) shl 8))
+            if (phOff <= 0L || phEnt < 56 || phNum == 0) return null
+            for (i in 0 until phNum) {
+                raf.seek(phOff + i * phEnt)
+                val ph = ByteArray(56).also { raf.readFully(it) }
+                if (leInt(ph, 0) != 3) continue // PT_INTERP
+                val pOffset = leLong(ph, 8)
+                val pFilesz = leLong(ph, 32)
+                if (pFilesz <= 1 || pFilesz > 4096) return null
+                raf.seek(pOffset)
+                val cur = ByteArray(pFilesz.toInt()).also { raf.readFully(it) }
+                return cur.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
+            }
+            null
+        }
+    }.getOrNull()
+
+    /**
+     * Rewrites box64's ELF PT_INTERP IN PLACE to the root-mapped guest loader path
+     * ([GUEST_INTERP]). The Mobox box64 ships PT_INTERP = the Termux glibc loader path,
+     * whose translation depends on the ASYMMETRIC mirror binding — device-verbose-proven
+     * unreliable inside proot's first-exec interp machinery (add_interp fell back to the
+     * root mapping and missed, ENOENT). The root-mapped guest path uses the symmetric
+     * root binding only. Length-safe (the new path is SHORTER — the tail is NUL-padded),
+     * idempotent, pure JVM, no external tools. Returns true when the interp now equals
+     * the target path.
+     */
+    fun patchBox64Interp(file: File): Boolean = runCatching {
+        if (!file.isFile || !isElfFile(file.path)) return false
+        java.io.RandomAccessFile(file, "rw").use { raf ->
+            val head = ByteArray(64).also { raf.readFully(it) }
+            if (head[4] != 2.toByte() || head[5] != 1.toByte()) return false
+            val phOff = leLong(head, 0x20)
+            val phEnt = ((head[0x36].toInt() and 0xFF) or ((head[0x37].toInt() and 0xFF) shl 8))
+            val phNum = ((head[0x38].toInt() and 0xFF) or ((head[0x39].toInt() and 0xFF) shl 8))
+            if (phOff <= 0L || phEnt < 56 || phNum == 0) return false
+            for (i in 0 until phNum) {
+                raf.seek(phOff + i * phEnt)
+                val ph = ByteArray(56).also { raf.readFully(it) }
+                if (leInt(ph, 0) != 3) continue // PT_INTERP
+                val pOffset = leLong(ph, 8)
+                val pFilesz = leLong(ph, 32)
+                if (pFilesz <= 1 || pFilesz > 4096) return false
+                if (pFilesz <= GUEST_INTERP.length) return false
+                raf.seek(pOffset)
+                val cur = ByteArray(pFilesz.toInt()).also { raf.readFully(it) }
+                val curStr = cur.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
+                if (curStr == GUEST_INTERP) return true // already patched
+                if (!curStr.startsWith("/")) return false // not an interp-style string
+                val buf = ByteArray(pFilesz.toInt()) // NUL-filled tail
+                GUEST_INTERP.toByteArray(Charsets.US_ASCII).copyInto(buf)
+                raf.seek(pOffset)
+                raf.write(buf)
+                return true
+            }
+            false
+        }
+    }.getOrDefault(false)
+
     private fun healFlattenedSymlinks(rootfs: String) {
         runCatching {
             listOf(File(rootfs, "lib"), File(rootfs, "usr/lib")).forEach { dir ->
@@ -243,17 +326,24 @@ object PcRuntimePack {
     private fun healPack(packRoot: String, rootfs: String) {
         healFlattenedSymlinks(rootfs)
         runCatching {
-            val src = listOf("box64", "bin/box64", "usr/bin/box64", "usr/local/bin/box64")
+            val packLevel = listOf("box64", "bin/box64", "usr/bin/box64", "usr/local/bin/box64")
                 .map { File(packRoot, it) }
-                .firstOrNull { it.isFile && isElfFile(it.path) && it.length() > 65536 } ?: return
-            val binDir = File(rootfs, "bin")
-            if (!binDir.isDirectory && !binDir.mkdirs()) return
-            val dst = File(binDir, "box64")
-            val healthy = dst.isFile && isElfFile(dst.path) && dst.length() > 65536
-            if (!healthy) {
-                src.copyTo(dst, overwrite = true)
+                .firstOrNull { it.isFile && isElfFile(it.path) && it.length() > 65536 }
+            if (packLevel != null) {
+                val binDir = File(rootfs, "bin")
+                if (binDir.isDirectory || binDir.mkdirs()) {
+                    val dst = File(binDir, "box64")
+                    if (!(dst.isFile && isElfFile(dst.path) && dst.length() > 65536)) {
+                        packLevel.copyTo(dst, overwrite = true)
+                    }
+                    dst.setExecutable(true, false)
+                }
             }
-            dst.setExecutable(true, false)
+            // Patch EVERY box64 copy to the root-mapped guest interp (see patchBox64Interp);
+            // the loader file must be executable for the raw-exec fallback too.
+            listOfNotNull(packLevel, File(rootfs, "bin/box64").takeIf { it.isFile })
+                .forEach { patchBox64Interp(it) }
+            File(rootfs, "lib/ld-linux-aarch64.so.1").takeIf { it.isFile }?.setExecutable(true, false)
         }
     }
 
@@ -440,32 +530,30 @@ object PcRuntimePack {
                 // collides with `-R rootfs`'s own rootfs<->"/" mapping and REPLACES it, leaving
                 // the guest "/" unmapped so every exec ENOENTs. proot converts command paths
                 // host<->guest itself; ALL command paths below are GUEST-absolute.
-                // box64 resolution FIRST: any -b it needs must be emitted BEFORE the command
-                // (proot's parser stops at the first non-option). Inside the rootfs via the
-                // mirror bind = exact Mobox parity (CI installs it at rootfs/bin/box64).
+                // box64 via its REAL HOST path — no binds, no glue: proot detranslates the
+                // host path to /bin/… (symmetric root mapping, trace-proven), the first
+                // exec re-translates to the real rootfs file (real on the raw fs too), and
+                // its PATCHED PT_INTERP (/lib/ld-linux-aarch64.so.1 — see patchBox64Interp)
+                // resolves through the same proven root mapping inside proot's interp
+                // machinery. This makes the exec proot-distro-shaped (bash-style), the most
+                // battle-tested pattern on Android. NO /nexusbox64 file bind: its GLUE
+                // placeholder ENOENTed on the first exec (device-verbose-proven).
                 var box64Exec: String? = null
-                val box64InRootfs = guestPath(components.box64Path)?.let { "$termuxGlibc$it" }
-                if (box64InRootfs != null) {
-                    box64Exec = box64InRootfs
-                } else if (components.box64Path != null) {
-                    cmd.add("-b")
-                    cmd.add("${components.box64Path}:/nexusbox64")
-                    box64Exec = "/nexusbox64"
+                if (components.box64Path != null) {
+                    box64Exec = File(components.box64Path).canonicalPath
                 } else {
                     warnings += "box64 binary not found — x86-64 wine cannot be translated; only native-arm guest programs can start."
                 }
                 cmd.add("--kill-on-exit")
-                // Mobox-exact: exec BOX64 first via its mirror path. box64 is glibc-linked
-                // (PT_INTERP = the Termux loader path); proot's own PT_INTERP machinery
-                // intercepts that exec, translates the interp through the mirror bind to
-                // the real ELF loader in <rootfs>/lib, and maps it with its embedded
-                // loader — the exact mechanism Mobox runs on devices. Device-verbose-proven:
-                // DIRECT exec of the loader file itself fails with ENOENT on this kernel
-                // even though the file is a verified real ELF (two path forms tried), so
-                // loader-first chains are dead ends; proot's loader path is the proven one.
                 box64Exec?.let { cmd.add(it) }
                 cmd.add(wineGuest)
                 cmd.add("/nexusrom/" + exe.name)
+                // Real-host lib dirs for the aarch64 loader: reaches the loader both through
+                // proot's -E passthru (embedded loader) and, on a raw exec, the real fs.
+                components.rootfsPath?.let { rs ->
+                    val real = listOf("$rs/lib", "$rs/usr/lib").filter { File(it).isDirectory }
+                    if (real.isNotEmpty()) env["LD_LIBRARY_PATH"] = real.joinToString(":")
+                }
                 // Diagnostic ground truth for one run: proot prints every path translation
                 // (level 2). The console shows exactly what the failing exec resolved to —
                 // remove once the exec chain is proven on device.
@@ -486,8 +574,9 @@ object PcRuntimePack {
                 }
                 warnings += "pack-check: loader=${probe(components.guestLoaderPath)}"
                 warnings += "pack-check: box64=${probe(components.box64Path)}"
+                warnings += "pack-check: box64 interp=${components.box64Path?.let { readBox64Interp(File(it)) } ?: "n/a"} (target $GUEST_INTERP)"
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
-                warnings += "pack-check: PROOT_NO_SECCOMP=1, guest-absolute argv, box64-first (Mobox parity: proot maps box64's interp via its own loader)"
+                warnings += "pack-check: PROOT_NO_SECCOMP=1, box64 execed via real host path, interp root-mapped (proot-distro shape)"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
                 LaunchPlan(cmd, env, "proot", warnings)
             }

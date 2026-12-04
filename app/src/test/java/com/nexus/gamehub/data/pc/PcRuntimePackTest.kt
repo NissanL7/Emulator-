@@ -226,23 +226,23 @@ class PcRuntimePackTest {
             val c = PcRuntimePack.validate(tmp.absolutePath)
             assertEquals("proot", c.strategy)
             val plan = PcRuntimePack.buildLaunchPlan(c, exe.absolutePath, "/prefix")
-            // Mobox-exact: box64 is the FIRST program (proot's PT_INTERP machinery maps its
-            // interp via the mirror bind); NO explicit loader in argv (device-verbose-proven:
-            // direct exec of the loader file ENOENTs on-device even as a verified ELF).
-            val box64Idx = plan.command.indexOf("/data/data/com.termux/files/usr/glibc/bin/box64")
-            assertTrue("box64 mirror path must be the execed program", box64Idx > 0)
+            // box64 execed via its REAL HOST path (patched PT_INTERP -> root-mapped guest
+            // loader); NO explicit loader, NO glue bind (device-verbose-proven dead ends).
+            val box64Idx = plan.command.indexOf(File(tmp, "rootfs/bin/box64").canonicalPath)
+            assertTrue("box64 must be execed via its real host path", box64Idx > 0)
             assertEquals("--kill-on-exit", plan.command[box64Idx - 1])
-            // proot stops option parsing at the first non-option: EVERY bind must precede it.
-            // NO identity binds — device-verbose-proven: -b rootfs:rootfs collides with -R's
-            // own root mapping and REPLACES it, leaving the guest "/" unmapped.
             val rsCanon = File(tmp, "rootfs").canonicalPath.trimEnd('/')
             assertFalse("identity rootfs bind must not exist", plan.command.contains("$rsCanon:$rsCanon"))
+            assertFalse("no glue bind", plan.command.any { it.endsWith(":/nexusbox64") })
             assertFalse("no loader-first chain", plan.command.contains("--library-path"))
             assertFalse("no loader arg", plan.command.contains("/lib/ld-linux-aarch64.so.1"))
-            assertTrue(plan.command.subList(0, box64Idx).contains("-b"))
             assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })
             assertEquals("1", plan.environment["PROOT_NO_SECCOMP"])
             assertEquals("2", plan.environment["PROOT_VERBOSE"])
+            assertTrue(
+                "real-host LD_LIBRARY_PATH must feed the aarch64 loader",
+                plan.environment["LD_LIBRARY_PATH"]!!.startsWith(File(tmp, "rootfs").canonicalPath),
+            )
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())
 
@@ -252,6 +252,58 @@ class PcRuntimePackTest {
         } finally {
             exe.delete()
             tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `box64 PT_INTERP is patched in place to the root-mapped guest loader`() {
+        val tmp = createTempDir()
+        try {
+            // Synthetic ELF64 LE with ONE program header: PT_INTERP pointing at the
+            // Termux glibc loader (62 chars + NUL = 63 B) at offset 128.
+            fun le32(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+            fun le64(v: Long): ByteArray {
+                val b = ByteArray(8)
+                for (i in 0 until 8) b[i] = ((v shr (8 * i)) and 0xFF).toByte()
+                return b
+            }
+            val head = ByteArray(64)
+            head[0] = 0x7F; head[1] = 'E'.code.toByte(); head[2] = 'L'.code.toByte(); head[3] = 'F'.code.toByte()
+            head[4] = 2.toByte(); head[5] = 1.toByte() // 64-bit LE
+            le64(64L).copyInto(head, 0x20)          // e_phoff
+            le32(56).copyInto(head, 0x36)           // e_phentsize
+            le32(1).copyInto(head, 0x38)            // e_phnum
+            val ph = ByteArray(56)
+            le32(3).copyInto(ph, 0)                 // p_type = PT_INTERP
+            le32(5).copyInto(ph, 4)                 // p_flags = R+X
+            le64(128L).copyInto(ph, 8)              // p_offset
+            le64(64L).copyInto(ph, 32)              // p_filesz (63-char path + NUL)
+            val termux = "/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"
+            assertEquals(63, termux.length)
+            val data = head + ph + ByteArray(128 - 64 - 56) + (termux + "\u0000").toByteArray(Charsets.US_ASCII)
+            val f = File(tmp, "box64")
+            f.writeBytes(data)
+
+            assertTrue(PcRuntimePack.patchBox64Interp(f))
+            val out = f.inputStream().use { it.readBytes() }
+            assertEquals(data.size, out.size) // in place, no resize
+            val patched = String(out, 128, 64, Charsets.US_ASCII)
+            assertTrue(patched.startsWith(PcRuntimePack.GUEST_INTERP))
+            assertTrue(patched.drop(PcRuntimePack.GUEST_INTERP.length).all { it == '\u0000' })
+
+            // Idempotent: second patch leaves the bytes untouched.
+            assertTrue(PcRuntimePatchIdempotent.check(f))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    /** Helper object kept out of the test body for clarity. */
+    private object PcRuntimePatchIdempotent {
+        fun check(f: File): Boolean {
+            val before = f.readBytes()
+            val again = PcRuntimePack.patchBox64Interp(f)
+            return again && before.contentEquals(f.readBytes())
         }
     }
 

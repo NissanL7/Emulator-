@@ -359,6 +359,20 @@ jobs:
             # path Mobox's own launch scripts use.
             mkdir -p pack/rootfs/bin
             cp -f "$MOBOX_BOX64" pack/rootfs/bin/box64
+            # Patch box64's PT_INTERP to the ROOT-MAPPED guest loader path: the exec becomes
+            # proot-distro-shaped (bash-style /lib/ld-linux interp) — the symmetric root
+            # binding is the only translation involved, and it is the one translation
+            # device-verbose-proven to survive proot's first-exec interp machinery (the
+            # asymmetric mirror bind missed there: execve ENOENT on an API 36 device).
+            # The app applies the same patch in-place at launch for older imports.
+            sudo apt-get update -qq >/dev/null 2>&1 || true
+            sudo apt-get install -y -qq patchelf >/dev/null 2>&1 || true
+            if command -v patchelf >/dev/null; then
+              patchelf --set-interpreter /lib/ld-linux-aarch64.so.1 pack/bin/box64 pack/rootfs/bin/box64
+              echo "::notice::box64 PT_INTERP patched: $(patchelf --print-interpreter pack/rootfs/bin/box64)"
+            else
+              echo "::warning::patchelf unavailable — the app patches the interp at launch instead"
+            fi
           else
             echo "::warning::no Mobox box64 found — keeping our mainline build"
           fi
@@ -415,9 +429,17 @@ jobs:
             echo "::error::box64 is not a real ELF inside the zip"; exit 0
           fi
           if unzip -p NexusFullRuntimePack.zip 'rootfs/bin/box64' | head -c4 | od -An -tx1 | grep -q "7f 45 4c 46"; then
-            echo "::notice::rootfs/bin/box64 inside zip: real ELF (Mobox parity — mirror-bind exec target)"
+            echo "::notice::rootfs/bin/box64 inside zip: real ELF (Mobox parity — execed via its real host path)"
           else
-            echo "::notice::rootfs/bin/box64 absent from zip — app falls back to the pack/bin identity path"
+            echo "::notice::rootfs/bin/box64 absent from zip — the app materializes it at launch"
+          fi
+          if command -v patchelf >/dev/null; then
+            unzip -p NexusFullRuntimePack.zip 'rootfs/bin/box64' > /tmp/zipbox64
+            INTERP=$(patchelf --print-interpreter /tmp/zipbox64 2>/dev/null || echo unknown)
+            echo "::notice::rootfs/bin/box64 interp inside zip: $INTERP"
+            if [ "$INTERP" != "/lib/ld-linux-aarch64.so.1" ]; then
+              echo "::warning::box64 interp not the root-mapped path in this zip — the app patches it at launch"
+            fi
           fi
           du -h NexusFullRuntimePack.zip
 
