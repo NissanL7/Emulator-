@@ -41,7 +41,7 @@ jobs:
           set -o pipefail
           bash .github/scripts/build-proot-android.sh /tmp/proot-bin 2>&1 | tee /tmp/proot-build.log || {
             echo "::error::proot build failed — last 40 lines follow"
-            tail -40 /tmp/proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
+            tail -100 /tmp/proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
             exit 1
           }
           mkdir -p app/src/main/assets/proot

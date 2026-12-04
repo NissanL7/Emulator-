@@ -93,7 +93,7 @@ jobs:
           set -o pipefail
           bash .github/scripts/build-proot-android.sh proot-bin 2>&1 | tee proot-build.log || {
             echo "::error::proot build failed — last 40 lines follow"
-            tail -40 proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
+            tail -100 proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
             exit 1
           }
           file proot-bin/proot proot-bin/libexec/proot/loader proot-bin/libexec/proot/loader32 || true

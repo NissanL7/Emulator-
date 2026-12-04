@@ -71,7 +71,8 @@ STATIC_ROOT="$BUILD_DIR/static-$ARCH/root"
 # Android cross-compiles. Fallback: direct single-file compile with
 # -Ilib/replace (talloc.c includes replace.h from the samba replace tree).
 cd "$BUILD_DIR"
-wget -q -O talloc.tar.gz "https://www.samba.org/ftp/talloc/talloc-$TALLOC_V.tar.gz"
+wget -O talloc.tar.gz "https://www.samba.org/ftp/talloc/talloc-$TALLOC_V.tar.gz" \
+  || { echo "::error::talloc download failed"; exit 1; }
 echo "$TALLOC_SHA256  talloc.tar.gz" | sha256sum -c - >/dev/null
 tar xzf talloc.tar.gz
 mkdir -p "$STATIC_ROOT/include" "$STATIC_ROOT/lib"
@@ -105,7 +106,9 @@ Checking for HAVE_MREMAP: OK
 Checking for HAVE_INCOHERENT_MMAP: OK
 Checking getconf large file support flags work: OK
 ANSWERS
-  python3 ./configure --prefix="$STATIC_ROOT/root" \
+  # ./configure is samba's SH wrapper that execs `python .../waf configure` —
+  # the python shim (PATH) makes that work on runners without `python`.
+  ./configure --prefix="$STATIC_ROOT/root" \
     --disable-rpath \
     --disable-python \
     --cross-compile \
@@ -131,7 +134,8 @@ cp -f "talloc-$TALLOC_V/talloc.h" "$STATIC_ROOT/include"
 
 # --- proot (termux fork, unbundled loader layout identical to the app's) ---
 cd "$BUILD_DIR"
-wget -q -O proot-src.zip "https://github.com/termux/proot/archive/refs/tags/v$PROOT_V.zip"
+wget -O proot-src.zip "https://github.com/termux/proot/archive/refs/tags/v$PROOT_V.zip" \
+  || { echo "::error::proot source download failed"; exit 1; }
 echo "$PROOT_SHA256  proot-src.zip" | sha256sum -c - >/dev/null
 unzip -q proot-src.zip
 PROOT_DIR="$(find . -maxdepth 1 -type d -name 'proot-*' | sort | tail -1)"
