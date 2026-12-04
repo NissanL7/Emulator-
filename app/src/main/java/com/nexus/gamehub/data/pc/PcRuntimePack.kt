@@ -559,6 +559,15 @@ object PcRuntimePack {
                 // (level 2). The console shows exactly what the failing exec resolved to —
                 // remove once the exec chain is proven on device.
                 env["PROOT_VERBOSE"] = "2"
+                // PROOT_LOADER: absolute-path override for proot's unbundled loader —
+                // immune to any /proc/self/exe relative-layout issue. Without this loader
+                // file proot cannot map guest interpreters (the 12-round root cause).
+                val loaderAbs = components.prootPath?.let { p ->
+                    File(File(p).parentFile, "../libexec/proot/loader").canonicalFile
+                }
+                if (loaderAbs != null && loaderAbs.isFile) {
+                    env["PROOT_LOADER"] = loaderAbs.path
+                }
                 // Honest diagnostics of what THIS device actually has, printed to the console.
                 fun probe(path: String?): String {
                     if (path == null) return "missing"

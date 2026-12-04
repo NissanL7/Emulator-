@@ -28,7 +28,39 @@ class PcSessionLauncher(private val context: Context) {
 
     private val installer = PcRuntimeInstaller(context)
 
+    /**
+     * proot 0.15 (green-green-avk build) resolves its UNBUNDLED LOADER at
+     * `<proot dir>/../libexec/proot/loader` (from /proc/self/exe). Packs imported before
+     * the loader shipped lack it — and proot's loader-based exec (which maps guest ELF
+     * interpreters) silently cannot work without it. The APK carries the loader files in
+     * its assets, so this materializes them into ANY imported pack at launch.
+     */
+    private fun ensureProotLoader() {
+        runCatching {
+            val proot = File(installer.packDir, "bin/proot")
+            if (!proot.isFile) return
+            val loaderDir = File(installer.packDir, "libexec/proot")
+            val loader = File(loaderDir, "loader")
+            if (loader.isFile && loader.length() > 0 && isElf(loader)) return
+            if (!loaderDir.isDirectory && !loaderDir.mkdirs()) return
+            for (name in listOf("loader", "loader32")) {
+                context.assets.open("proot/$name").use { inp ->
+                    File(loaderDir, name).outputStream().use { inp.copyTo(it) }
+                }
+                File(loaderDir, name).setExecutable(true, false)
+            }
+        }
+    }
+
+    private fun isElf(f: File): Boolean = runCatching {
+        val b = ByteArray(4)
+        val n = f.inputStream().use { it.read(b) }
+        n == 4 && b[0] == 0x7F.toByte() && b[1] == 'E'.code.toByte() &&
+            b[2] == 'L'.code.toByte() && b[3] == 'F'.code.toByte()
+    }.getOrDefault(false)
+
     fun planFor(exePath: String): PcRuntimePack.LaunchPlan {
+        ensureProotLoader()
         val components = installer.installed()
         return PcRuntimePack.buildLaunchPlan(
             components = components,

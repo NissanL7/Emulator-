@@ -27,6 +27,25 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Bundle proot's unbundled loader into APK assets
+        run: |
+          # proot 0.15 (green-green-avk) looks up its loader at <proot dir>/../libexec/proot/loader
+          # (from /proc/self/exe). Packs imported BEFORE this loader shipped lack it and every
+          # guest exec ENOENTs. Shipping the loader in the APK lets the app materialize it into
+          # ANY imported pack at launch — no re-import required. (proot GPL-2.0; loader built by
+          # github.com/green-green-avk/build-proot-android, scripts MIT.)
+          mkdir -p app/src/main/assets/proot proot-pkg
+          curl -fsSL https://raw.githubusercontent.com/green-green-avk/build-proot-android/master/packages/proot-android-aarch64.tar.gz -o proot-pkg/p.tar.gz
+          tar xzf proot-pkg/p.tar.gz -C proot-pkg
+          LDIR=$(find proot-pkg -type d -name proot -path "*libexec*" | head -1)
+          test -n "$LDIR" || { echo "::error::loader dir not found in tarball"; exit 1; }
+          cp -a "$LDIR/loader" "$LDIR/loader32" app/src/main/assets/proot/
+          for F in app/src/main/assets/proot/*; do
+            head -c4 "$F" | od -An -tx1 | grep -q "7f 45 4c 46" || { echo "::error::$F is not an ELF"; exit 1; }
+          done
+          ls -la app/src/main/assets/proot
+
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
