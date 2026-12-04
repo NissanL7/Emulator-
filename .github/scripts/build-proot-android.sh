@@ -97,11 +97,12 @@ Checking for HAVE_IFACE_IFCONF: FAIL
 ANSWERS
   PATH="$BASE_DIR/target-mock-bin:$PATH" \
   CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
-    ./configure build --prefix="$STATIC_ROOT/root" \
+    ./configure build --prefix="$INSTALL_ROOT" \
     --disable-rpath --disable-python \
     --cross-compile --cross-answers=cross-answers.txt
 ) || true   # waf may exit nonzero on probing; the object harvest decides
 OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
+echo "talloc harvest: OBJS=[$OBJS] AR=$AR STATIC_ROOT=$STATIC_ROOT"
 if [ -n "$OBJS" ]; then
   # shellcheck disable=SC2086 — intentional word splitting of object paths
   "$AR" rcu "$STATIC_ROOT/lib/libtalloc.a" $OBJS

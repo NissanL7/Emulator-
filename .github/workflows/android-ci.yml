@@ -48,7 +48,7 @@ jobs:
             grep -aiE "error:|fatal|cannot|could not|unbound|undefined (symbol|reference)" /tmp/proot-build.log \
               | grep -av "declaration of" | grep -av "Checking" | grep -av "Wno-error" | head -30 \
               | while IFS= read -r L; do echo "::error::$L"; done
-            echo "::error::--- last 10 lines ---"
+            echo "::error::--- last 25 lines ---"
             tail -25 /tmp/proot-build.log | while IFS= read -r L; do echo "::error::$L"; done
             exit 1
           }
