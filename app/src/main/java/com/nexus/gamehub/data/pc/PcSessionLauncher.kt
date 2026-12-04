@@ -97,7 +97,7 @@ class PcSessionLauncher(private val context: Context) {
         val prefixHost = File(rootfs, "wineprefix")
         val created = runCatching { prefixHost.mkdirs(); prefixHost.isDirectory }.getOrDefault(false)
         onOutput("[nxprobe] HOST pre-probe: ${prefixHost.canonicalPath} exists=${prefixHost.isDirectory} " +
-            "canRead=${prefixHost.canRead} canWrite=${prefixHost.canWrite} (mkdir=$created)")
+            "canRead=${prefixHost.canRead()} canWrite=${prefixHost.canWrite()} (mkdir=$created)")
         val out = runCatching {
             ProcessBuilder("/system/bin/sh", "-c",
                 "cd '${prefixHost.canonicalPath}' && echo HOST-CD-OK || echo HOST-CD-FAIL")
