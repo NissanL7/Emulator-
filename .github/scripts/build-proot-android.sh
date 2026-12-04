@@ -98,8 +98,8 @@ Checking for HAVE_BIG_ENDIAN - runtime: NO
 rpath library support: OK
 -Wl,--version-script support: FAIL
 ANSWERS
-  ./configure --prefix="$STATIC_ROOT/root" --cross-compile \
-    --cross-answers=cross-answers.txt --disable-python --without-gettext
+  python3 ./configure --prefix="$STATIC_ROOT/root" --cross-compile \
+    --cross-answers=cross-answers.txt --disable-python
   make -j"$(nproc)" V=1
 ); then
   OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc.c.*.o 2>/dev/null | head -8)"

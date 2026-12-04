@@ -78,7 +78,9 @@ jobs:
         if: failure()
         continue-on-error: true
         run: |
-          tail -c 200000 combined.log > ci-log.txt || true
+          tail -c 200000 combined.log > ci-log.txt 2>/dev/null || true
+          # The proot build (bundle step) fails BEFORE gradle — dump its log too.
+          cat /tmp/proot-build.log >> ci-log.txt 2>/dev/null || true
           git config user.email "ci@nexus.local"
           git config user.name "CI Logger"
           git add ci-log.txt
