@@ -65,9 +65,11 @@ INSTALL_ROOT="$BUILD_DIR/root-$ARCH/root"
 STATIC_ROOT="$BUILD_DIR/static-$ARCH/root"
 
 # --- talloc (static) ---
-# Primary: the waf cross-answers recipe proven for termux-proot Android builds
-# (github.com/wuxianggujun/Android-Proot-Builder). Fallback: direct single-file
-# compile (talloc.c is the whole library core and is standalone-compilable).
+# EXACTLY termux-packages' own libtalloc build recipe (packages/libtalloc/
+# build.sh): their cross-answers list, their configure flags, and their
+# bin/default/talloc*.o static-archive step — proven for talloc 2.5.0 on
+# Android cross-compiles. Fallback: direct single-file compile with
+# -Ilib/replace (talloc.c includes replace.h from the samba replace tree).
 cd "$BUILD_DIR"
 wget -q -O talloc.tar.gz "https://www.samba.org/ftp/talloc/talloc-$TALLOC_V.tar.gz"
 echo "$TALLOC_SHA256  talloc.tar.gz" | sha256sum -c - >/dev/null
@@ -78,47 +80,52 @@ if (
   cd "talloc-$TALLOC_V"
   cat > cross-answers.txt <<'ANSWERS'
 Checking uname sysname type: "Linux"
-Checking uname machine type: "aarch64"
-Checking uname release type: "5.4.0"
-Checking uname version type: "#1 SMP PREEMPT"
-Checking getconf LFS_CFLAGS: NO
-Checking for large file support without additional flags: OK
+Checking uname machine type: "dontcare"
+Checking uname release type: "dontcare"
+Checking uname version type: "dontcare"
+Checking simple C program: OK
+building library support: OK
+Checking for large file support: OK
 Checking for -D_FILE_OFFSET_BITS=64: OK
-Checking for -D_LARGE_FILES: OK
-Checking correct behavior of strtoll: OK
-Checking for working strptime: OK
+Checking for WORDS_BIGENDIAN: OK
 Checking for C99 vsnprintf: OK
-Checking for HAVE_SHARED_MMAP: OK
-Checking for HAVE_MREMAP: OK
-Checking for HAVE_INCOHERENT_MMAP: NO
 Checking for HAVE_SECURE_MKSTEMP: OK
-Checking for HAVE_IFACE_GETIFADDRS: OK
-Checking for HAVE_IFACE_AIX: NO
-Checking for HAVE_IFACE_IFCONF: NO
-Checking for HAVE_IFACE_IFREQ: NO
-Checking for HAVE_LITTLE_ENDIAN - runtime: OK
-Checking for HAVE_BIG_ENDIAN - runtime: NO
 rpath library support: OK
 -Wl,--version-script support: FAIL
+Checking correct behavior of strtoll: OK
+Checking correct behavior of strptime: OK
+Checking for HAVE_IFACE_GETIFADDRS: OK
+Checking for HAVE_IFACE_IFCONF: OK
+Checking for HAVE_IFACE_IFREQ: OK
+Checking getconf LFS_CFLAGS: OK
+Checking for large file support without additional flags: OK
+Checking for working strptime: OK
+Checking for HAVE_SHARED_MMAP: OK
+Checking for HAVE_MREMAP: OK
+Checking for HAVE_INCOHERENT_MMAP: OK
+Checking getconf large file support flags work: OK
 ANSWERS
-  python3 ./configure --prefix="$STATIC_ROOT/root" --cross-compile \
-    --cross-answers=cross-answers.txt --disable-python
-  make -j"$(nproc)" V=1
+  python3 ./configure --prefix="$STATIC_ROOT/root" \
+    --disable-rpath \
+    --disable-python \
+    --cross-compile \
+    --cross-answers=cross-answers.txt
+  make -j"$(nproc)"
 ); then
-  OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc.c.*.o 2>/dev/null | head -8)"
+  OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
   if [ -n "$OBJS" ]; then
     # shellcheck disable=SC2086 — intentional word splitting of object paths
-    "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" $OBJS && TALLOC_OK=true
+    "$AR" rcu "$STATIC_ROOT/lib/libtalloc.a" $OBJS && TALLOC_OK=true
   fi
 fi
 if [ "$TALLOC_OK" != true ]; then
   echo "::warning::talloc waf build failed — falling back to the direct single-file compile"
   (
     cd "talloc-$TALLOC_V"
-    "$CC" -O2 -I. -D_GNU_SOURCE -c talloc.c -o "$BUILD_DIR/talloc-static.o"
-  )
-  "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o"
+    "$CC" -O2 -I. -Ilib/replace -D_GNU_SOURCE -c talloc.c -o "$BUILD_DIR/talloc-static.o"
+  ) && "$AR" rcs "$STATIC_ROOT/lib/libtalloc.a" "$BUILD_DIR/talloc-static.o" && TALLOC_OK=true
 fi
+[ "$TALLOC_OK" = true ] || { echo "::error::talloc static library could not be built"; exit 1; }
 cp -f "talloc-$TALLOC_V/talloc.h" "$STATIC_ROOT/include"
 "$AR" t "$STATIC_ROOT/lib/libtalloc.a" >/dev/null  # sanity: archive is real
 
