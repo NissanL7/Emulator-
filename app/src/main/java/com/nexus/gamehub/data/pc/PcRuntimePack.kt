@@ -548,12 +548,13 @@ object PcRuntimePack {
                 box64Exec?.let { cmd.add(it) }
                 cmd.add(wineGuest)
                 cmd.add("/nexusrom/" + exe.name)
-                // Real-host lib dirs for the aarch64 loader: reaches the loader both through
-                // proot's -E passthru (embedded loader) and, on a raw exec, the real fs.
-                components.rootfsPath?.let { rs ->
-                    val real = listOf("$rs/lib", "$rs/usr/lib").filter { File(it).isDirectory }
-                    if (real.isNotEmpty()) env["LD_LIBRARY_PATH"] = real.joinToString(":")
-                }
+                // NO host LD_LIBRARY_PATH: Android's bionic linker honors it when loading
+                // proot itself, and the guest glibc tree contains libc.so as a TEXT linker
+                // script (magic bytes "/* G") — bionic picks it up and proot dies with
+                // "CANNOT LINK EXECUTABLE … bad ELF magic: 2f2a2047" (device-proven). The
+                // guest aarch64 loader finds its libs via its compiled-in default paths
+                // (/lib…) inside the root mapping, and box64's own search path is the
+                // guest-absolute BOX64_LD_LIBRARY_PATH set above.
                 // Diagnostic ground truth for one run: proot prints every path translation
                 // (level 2). The console shows exactly what the failing exec resolved to —
                 // remove once the exec chain is proven on device.
@@ -576,7 +577,7 @@ object PcRuntimePack {
                 warnings += "pack-check: box64=${probe(components.box64Path)}"
                 warnings += "pack-check: box64 interp=${components.box64Path?.let { readBox64Interp(File(it)) } ?: "n/a"} (target $GUEST_INTERP)"
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
-                warnings += "pack-check: PROOT_NO_SECCOMP=1, box64 execed via real host path, interp root-mapped (proot-distro shape)"
+                warnings += "pack-check: PROOT_NO_SECCOMP=1, box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
                 LaunchPlan(cmd, env, "proot", warnings)
             }

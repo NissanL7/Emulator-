@@ -240,8 +240,9 @@ class PcRuntimePackTest {
             assertEquals("1", plan.environment["PROOT_NO_SECCOMP"])
             assertEquals("2", plan.environment["PROOT_VERBOSE"])
             assertTrue(
-                "real-host LD_LIBRARY_PATH must feed the aarch64 loader",
-                plan.environment["LD_LIBRARY_PATH"]!!.startsWith(File(tmp, "rootfs").canonicalPath),
+                "no host LD_LIBRARY_PATH may leak (bionic linker would ingest the guest's text libc.so script)",
+                plan.environment["LD_LIBRARY_PATH"] == null ||
+                    !plan.environment["LD_LIBRARY_PATH"]!!.contains(File(tmp, "rootfs").canonicalPath),
             )
             assertTrue(plan.command.contains("/data/data/com.termux/files/usr/glibc/usr/bin/wine"))
             assertEquals("/nexusrom/" + exe.name, plan.command.last())

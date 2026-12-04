@@ -101,6 +101,10 @@ class PcSessionLauncher(private val context: Context) {
                 msg.contains("Function not implemented") ->
                     "The device kernel or its seccomp policy rejected a runtime syscall. " +
                         "Send a screenshot of the console output (pack-check lines included) for diagnosis."
+                msg.contains("CANNOT LINK EXECUTABLE") || msg.contains("bad ELF magic") ->
+                    "A runtime binary was linked against a non-ELF file (typically a guest glibc " +
+                        "linker script leaking into the Android linker path). Update the APK — this " +
+                        "build fixes the library search path."
                 else ->
                     "Verify the pack binaries are Android (bionic) arm64 builds."
             }
