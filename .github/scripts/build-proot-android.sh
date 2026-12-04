@@ -57,9 +57,11 @@ fi
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-$(uname -m)"
 CC="$TOOLCHAIN/bin/$ARCH-linux-android$API-clang"
 AR="$TOOLCHAIN/bin/llvm-ar"
+RANLIB="$TOOLCHAIN/bin/llvm-ranlib"
+CXX="$TOOLCHAIN/bin/$ARCH-linux-android$API-clang++"
 STRIP="$TOOLCHAIN/bin/llvm-strip"
 test -x "$CC" || { echo "::error::NDK clang not found at $CC"; exit 1; }
-export CC AR
+export CC AR RANLIB CXX
 
 INSTALL_ROOT="$BUILD_DIR/root-$ARCH/root"
 STATIC_ROOT="$BUILD_DIR/static-$ARCH/root"
@@ -106,14 +108,16 @@ Checking for HAVE_MREMAP: OK
 Checking for HAVE_INCOHERENT_MMAP: OK
 Checking getconf large file support flags work: OK
 ANSWERS
-  # ./configure is samba's SH wrapper that execs `python .../waf configure` —
-  # the python shim (PATH) makes that work on runners without `python`.
-  ./configure --prefix="$STATIC_ROOT/root" \
+  # ggavk's proven single-invocation style: `configure build` configures AND
+  # builds in the same waf env (CC from the environment), so the build phase
+  # reuses the cross compiler instead of re-probing for 'gcc' in PATH.
+  # ./configure is samba's SH wrapper that execs `python .../waf` — the python
+  # shim (PATH) makes that work on runners without `python`.
+  ./configure build --prefix="$STATIC_ROOT/root" \
     --disable-rpath \
     --disable-python \
     --cross-compile \
     --cross-answers=cross-answers.txt
-  make -j"$(nproc)"
 ); then
   OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
   if [ -n "$OBJS" ]; then
