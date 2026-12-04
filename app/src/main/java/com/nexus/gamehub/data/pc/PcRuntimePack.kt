@@ -228,6 +228,27 @@ object PcRuntimePack {
      *  even when proot's translation resolves it (device-verbose-proven). */
     const val GUEST_INTERP: String = "/lib/ld-linux-aarch64.so.1"
 
+    /** DIAGNOSTIC probe script (materialized into the bound exe dir at launch): POSIX sh,
+     *  runs under the host's own bionic toybox as the proot INIT command — zero box64,
+     *  zero glibc, zero wine involvement in the chdir battery — then execs the exact
+     *  same wine argv ($1 wine, $2 exe) so one session yields the full bisect. */
+    const val PROBE_SCRIPT_NAME: String = "nexus-probe.sh"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] === native chdir bisect (toybox sh under proot, no box64/glibc/wine) ==="
+echo "[nxprobe] sh=$0 uid=$(id -u 2>/dev/null) gid=$(id -g 2>/dev/null)"
+echo "[nxprobe] ls -ld /wineprefix:"
+ls -ld /wineprefix 2>&1
+cd /wineprefix 2>&1; echo "[nxprobe] cd /wineprefix -> $?"
+echo "[nxprobe] pwd=$(pwd 2>&1)"
+mkdir /wineprefix/.nxprobe 2>&1; echo "[nxprobe] mkdir /wineprefix/.nxprobe -> $?"
+cd /wineprefix/.nxprobe 2>&1; echo "[nxprobe] cd /wineprefix/.nxprobe -> $?"
+cd / 2>&1; echo "[nxprobe] cd / -> $?"
+echo "[nxprobe] open-readonly /wineprefix test:"
+( exec 3</wineprefix && echo "[nxprobe] open /wineprefix RDONLY -> ok" ) 2>&1 || echo "[nxprobe] open /wineprefix RDONLY -> fail"
+echo "[nxprobe] handoff: exec $1 $2"
+exec "$1" "$2"
+"""
+
+
     private fun leInt(b: ByteArray, o: Int): Int {
         var v = 0
         for (i in 3 downTo 0) v = (v shl 8) or (b[o + i].toInt() and 0xFF)
@@ -399,12 +420,18 @@ object PcRuntimePack {
     /**
      * Builds the exact argv + environment for launching [exePath]. Pure function — covered by
      * unit tests. The exe's parent directory is always bound/made visible to the session.
+     *
+     * When [probeScript] is set (DIAGNOSTIC mode), the session instead runs a POSIX shell
+     * probe script (the file must be inside the bound exe dir, hence a guest path) which
+     * bisects the chdir failure with the exact same proot config: the probe runs BEFORE any
+     * box64/glibc/wine involvement and ends with an exec handoff into the normal wine argv.
      */
     fun buildLaunchPlan(
         components: Components,
         exePath: String,
         winePrefixDir: String,
         extraEnv: Map<String, String> = emptyMap(),
+        probeScript: String? = null,
     ): LaunchPlan {
         val warnings = mutableListOf<String>()
         val exe = File(exePath)
@@ -565,9 +592,23 @@ object PcRuntimePack {
                     cmd.add("-b")
                     cmd.add("/system")
                 }
-                box64Exec?.let { cmd.add(it) }
-                cmd.add(wineGuest)
-                cmd.add("/nexusrom/" + exe.name)
+                if (probeScript != null) {
+                    // DIAGNOSTIC mode (chdir-ENOSYS bisect, screenshot 205859): run the probe
+                    // script as the proot init command — native bionic toybox sh, NO box64,
+                    // NO glibc — then exec into the exact same wine argv. /system/bin/sh is
+                    // a HOST path that is also the GUEST path (the /system bind maps it
+                    // 1:1), so proot detranslates it cleanly.
+                    cmd.add("/system/bin/sh")
+                    cmd.add(probeScript)
+                    cmd.add(wineGuest)
+                    cmd.add("/nexusrom/" + exe.name)
+                    env["PROOT_VERBOSE"] = "2"
+                    warnings += "probe: DIAGNOSTIC chdir bisect active — native /system/bin/sh runs the chdir battery, then execs wine unchanged (PROOT_VERBOSE=2)"
+                } else {
+                    box64Exec?.let { cmd.add(it) }
+                    cmd.add(wineGuest)
+                    cmd.add("/nexusrom/" + exe.name)
+                }
                 // NO host LD_LIBRARY_PATH: Android's bionic linker honors it when loading
                 // proot itself, and the guest glibc tree contains libc.so as a TEXT linker
                 // script (magic bytes "/* G") — bionic picks it up and proot dies with

@@ -2,6 +2,7 @@ package com.nexus.gamehub.data.pc
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -344,6 +345,55 @@ class PcRuntimePackTest {
         assertEquals("/usr/bin/wine-stable", meta.guestWineOverride)
         assertEquals(mapOf("WINEDEBUG" to "all"), meta.extraEnv)
         assertEquals(PcRuntimePack.PackMeta(null, null, emptyMap()), PcRuntimePack.parseLaunchJson("garbage {"))
+    }
+
+    @Test
+    fun `probe mode runs the chdir bisect script as proot init then execs wine`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        try {
+            val components = PcRuntimePack.Components("/pack/usr/bin/proot", null, "/usr/bin/wine", "/fs", "/fs/lib/ld-linux-aarch64.so.1", "proot")
+            val plan = PcRuntimePack.buildLaunchPlan(
+                components, exe.absolutePath, "/prefix",
+                probeScript = "/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME,
+            )
+            val cmd = plan.command
+            // The probe REPLACES the box64 argv as the proot init command...
+            assertEquals("/system/bin/sh", cmd[cmd.size - 4])
+            assertEquals("/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME, cmd[cmd.size - 3])
+            // ...but keeps the exact wine argv as the probe's exec handoff ($1 $2).
+            assertEquals("/usr/bin/wine", cmd[cmd.size - 2])
+            assertEquals("/nexusrom/" + exe.name, cmd[cmd.size - 1])
+            // Same binds, same flag set: NO identity binds, kill-on-exit, /system bind when present.
+            assertTrue(cmd.contains("--kill-on-exit"))
+            assertEquals(1, cmd.count { it == "-R" })
+            assertEquals(2, cmd.count { it == "-b" })
+            // Verbose tracing is re-enabled ONLY in probe mode.
+            assertEquals("2", plan.environment["PROOT_VERBOSE"])
+            assertEquals("/wineprefix", plan.environment["WINEPREFIX"])
+            assertTrue(plan.warnings.any { it.startsWith("probe:") })
+            // The probe script itself exercises chdir with plain shell builtins.
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("cd /wineprefix"))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$1\" \"\$2\""))
+        } finally {
+            exe.delete()
+        }
+    }
+
+    @Test
+    fun `default mode has no probe and no verbose`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        try {
+            val components = PcRuntimePack.Components("/pack/usr/bin/proot", "/pack/bin/box64", "/usr/bin/wine", "/fs", "/fs/lib/ld-linux-aarch64.so.1", "proot")
+            val plan = PcRuntimePack.buildLaunchPlan(components, exe.absolutePath, "/prefix")
+            assertNull(plan.environment["PROOT_VERBOSE"])
+            assertFalse(plan.command.contains("/system/bin/sh"))
+            // box64 stays the proot init command (device-proven exec chain).
+            val wineIdx = plan.command.indexOf("/usr/bin/wine")
+            assertTrue(wineIdx > 0)
+            assertTrue(plan.command[wineIdx - 1].endsWith("box64"))
+        } finally {
+            exe.delete()
+        }
     }
 
     private fun createTempDir(): File =

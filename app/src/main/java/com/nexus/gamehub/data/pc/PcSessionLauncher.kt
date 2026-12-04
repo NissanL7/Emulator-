@@ -62,11 +62,48 @@ class PcSessionLauncher(private val context: Context) {
     fun planFor(exePath: String): PcRuntimePack.LaunchPlan {
         ensureProotLoader()
         val components = installer.installed()
+        // DIAGNOSTIC round (screenshot 205859 — "cannot use directory /wineprefix: Function
+        // not implemented"): materialize the chdir-bisect probe script into the bound exe dir
+        // and run it as the proot init command. It battery-tests chdir with native bionic
+        // toybox (no box64/glibc/wine) under the EXACT session config, then execs wine.
+        val exeFile = File(exePath)
+        val exeDir = exeFile.parentFile
+        var probeGuest: String? = null
+        if (exeDir != null && exeDir.isDirectory && components.rootfsPath != null) {
+            runCatching {
+                val f = File(exeDir, PcRuntimePack.PROBE_SCRIPT_NAME)
+                f.writeText(PcRuntimePack.PROBE_SCRIPT)
+                f.setExecutable(true, false)
+                probeGuest = "/nexusrom/${PcRuntimePack.PROBE_SCRIPT_NAME}"
+            }
+        }
         return PcRuntimePack.buildLaunchPlan(
             components = components,
             exePath = exePath,
             winePrefixDir = installer.prootTmpDir.absolutePath,
+            probeScript = probeGuest,
         )
+    }
+
+    /**
+     * HOST-SIDE pre-probe (outside proot entirely): the guest /wineprefix is backed by
+     * <rootfs>/wineprefix on the host fs. If plain toybox `cd` into it fails on the host,
+     * the failure is filesystem-level; if it succeeds but the in-proot probe fails, it is
+     * proot/kernel-level. Runs before the session process and emits console lines.
+     */
+    private fun hostPreProbe(onOutput: (String) -> Unit) {
+        val components = installer.installed()
+        val rootfs = components.rootfsPath ?: return
+        val prefixHost = File(rootfs, "wineprefix")
+        val created = runCatching { prefixHost.mkdirs(); prefixHost.isDirectory }.getOrDefault(false)
+        onOutput("[nxprobe] HOST pre-probe: ${prefixHost.canonicalPath} exists=${prefixHost.isDirectory} " +
+            "canRead=${prefixHost.canRead} canWrite=${prefixHost.canWrite} (mkdir=$created)")
+        val out = runCatching {
+            ProcessBuilder("/system/bin/sh", "-c",
+                "cd '${prefixHost.canonicalPath}' && echo HOST-CD-OK || echo HOST-CD-FAIL")
+                .redirectErrorStream(true).start().inputStream.bufferedReader().readText().trim()
+        }.getOrDefault("HOST-CD-SKIPPED(sh unavailable)")
+        onOutput("[nxprobe] HOST pre-probe cd: $out")
     }
 
     suspend fun start(exePath: String, onOutput: (String) -> Unit): StartResult = withContext(Dispatchers.IO) {
@@ -96,6 +133,7 @@ class PcSessionLauncher(private val context: Context) {
         try {
             // Honest pre-exec diagnostics: what THIS device's pack actually contains.
             plan.warnings.forEach { onOutput(it) }
+            hostPreProbe(onOutput)
             val process = ProcessBuilder(plan.command).apply {
                 redirectErrorStream(true)
                 val env = environment()
