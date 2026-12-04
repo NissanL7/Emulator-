@@ -360,7 +360,15 @@ jobs:
             MAIN=$(find /tmp/dl/$A -type f -name "$(echo $A | cut -d- -f1)" 2>/dev/null | head -1)
             [ -n "$MAIN" ] || MAIN=$(find /tmp/dl/$A -type f 2>/dev/null | head -1)
             [ -n "$MAIN" ] && cp "$MAIN" pack/bin/$(echo $A | cut -d- -f1)
+            # THE 12-ROUND ROOT CAUSE FIX: ship proot's UNBUNDLED LOADER tree
+            # (<proot dir>/../libexec/proot/loader) — without it every guest exec ENOENTs.
+            if [ -d "/tmp/dl/$A/libexec" ]; then
+              rm -rf pack/libexec
+              cp -a "/tmp/dl/$A/libexec" pack/
+              echo "::notice::pack/libexec/proot loader files: $(ls pack/libexec/proot | tr '\n' ' ')"
+            fi
           done
+          test -f pack/libexec/proot/loader || { echo "::error::proot loader missing after artifact download — aborting pack assembly"; exit 0; }
           # Prefer Mobox's pinned box64: the build proven against their wine+rootfs.
           # Our mainline build hit "Global Symbol __libc_start_main not found" with wine.
           MOBOX_BOX64=$(find extracted/*/glibc/bin -maxdepth 1 -type f -name box64 2>/dev/null | head -1)
