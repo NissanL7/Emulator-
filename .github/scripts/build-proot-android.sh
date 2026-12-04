@@ -100,7 +100,7 @@ ANSWERS
     ./configure build --prefix="$STATIC_ROOT/root" \
     --disable-rpath --disable-python \
     --cross-compile --cross-answers=cross-answers.txt
-)
+) || true   # waf may exit nonzero on probing; the object harvest decides
 OBJS="$(ls "talloc-$TALLOC_V/bin/default"/talloc*.o 2>/dev/null | head -8)"
 if [ -n "$OBJS" ]; then
   # shellcheck disable=SC2086 — intentional word splitting of object paths
