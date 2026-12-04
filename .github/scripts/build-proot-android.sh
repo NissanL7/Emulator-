@@ -162,7 +162,7 @@ unzip -q proot-src.zip
 PROOT_DIR="$(find . -maxdepth 1 -type d -name 'proot-*' | sort | tail -1)"
 test -n "$PROOT_DIR" || { echo "::error::proot source dir not found after unzip"; exit 1; }
 cd "$PROOT_DIR/src"
-export CFLAGS="-I$STATIC_ROOT/include -DARG_MAX=131072 -DVERSION=\"$PROOT_V\" -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations"
+export CFLAGS="-I$STATIC_ROOT/include -DARG_MAX=131072 -DVERSION='\"$PROOT_V\"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations"
 export LDFLAGS="-L$STATIC_ROOT/lib"
 export PROOT_UNBUNDLE_LOADER='../libexec/proot'
 make distclean >/dev/null 2>&1 || true
