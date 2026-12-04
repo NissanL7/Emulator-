@@ -93,13 +93,36 @@ Checking for HAVE_INCOHERENT_MMAP: OK
 Checking for HAVE_SECURE_MKSTEMP: OK
 Checking getconf large file support flags work: OK
 Checking for HAVE_IFACE_IFCONF: FAIL
+Checking for HAVE_IFACE_IFREQ: FAIL
+Checking for HAVE_IFACE_AIX: FAIL
+Checking for HAVE_IFACE_GETIFADDRS: FAIL
+Checking for member sin6_len in struct sockaddr_in6: FAIL
+Checking for HAVE_UNIXSOCKET: OK
+Checking for declaration of getpwent_r: FAIL
+Checking for declaration of getpwent_r (as enum): FAIL
+Checking for declaration of getgrent_r: FAIL
+Checking for declaration of getgrent_r (as enum): FAIL
+Checking for strerror_r: OK
+Checking for XSI (rather than GNU) prototype for strerror_r: FAIL
+Checking for prctl syscall: OK
+Checking for O_DIRECT flag to open(2): FAIL
+Checking for IPV6_V6ONLY in linux/in6.h: FAIL
+Checking whether we have ucontext_t: OK
+Checking for __sync_fetch_and_add compiler builtin: OK
+Checking for atomic_add_32 compiler builtin: FAIL
+Checking for fallthrough attribute: OK
+Checking for posix_fallocate-capable libc: FAIL
+Checking whether we can use SO_PEERCRED to get socket credentials: FAIL
+Checking whether xattr interface takes additional options: FAIL
+Checking for tirpc rpc headers in default system path: FAIL
+Checking for rpc/rpc.h: FAIL
 ANSWERS
   PATH="$BASE_DIR/target-mock-bin:$PATH" \
   CFLAGS="-Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations" \
     ./configure build --prefix="$INSTALL_ROOT" \
     --disable-rpath --disable-python \
     --cross-compile --cross-answers=cross-answers.txt
-)
+) || true   # waf exits nonzero when answers run out; the harvest decides
 WAF_EXIT=$?
 echo "talloc waf-exit: $WAF_EXIT"
 echo "talloc objects found: $(find "talloc-$TALLOC_V" -name 'talloc*.o' 2>/dev/null | tr '\n' ' ')"
