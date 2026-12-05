@@ -692,6 +692,14 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket MISSING after"))
     }
 
+    @Test
+    fun `xvnc loads the gnutls stub instead of the device wrap`() {
+        // Round-52 paste: the only surviving relocation warning was a versioned
+        // gnutls symbol against the device's older wrapped libgnutls; forcing the
+        // emulated stub (SecurityTypes None — gnutls is never exercised) clears it.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("BOX64_EMULATED_LIBS=libgnutls.so.30"))
+    }
+
     private fun createTempDir(): File =
         File.createTempFile("nexuspack", "").apply {
             delete()

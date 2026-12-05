@@ -399,7 +399,7 @@ if [ -n "${'$'}3" ]; then
         # via the literal guest /tmp/.X11-unix socket (one namespace for Xvnc and wine).
         echo "[nxprobe] display| in-app display: starting built-in Xvnc under box64 (:0 1024x576, VNC 127.0.0.1:5900)"
         rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
-        "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
+        BOX64_EMULATED_LIBS=libgnutls.so.30 "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
         XVNCWAIT=0
         while [ "${'$'}XVNCWAIT" -lt 30 ]; do
           [ -S /tmp/.X11-unix/X0 ] && break
@@ -1017,6 +1017,7 @@ exec "${'$'}1" "${'$'}2"
                 // stale locks here too — clean them on the HOST side before every launch
                 // (host File.delete; the guest cannot do it).
                 runCatching {
+                    File(wineTmpHost, ".X11-unix").apply { mkdirs() }
                     File(wineTmpHost, ".X11-unix").listFiles()?.forEach { f ->
                         if (f.name.startsWith("X")) f.delete()
                     }

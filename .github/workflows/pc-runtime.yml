@@ -584,6 +584,66 @@ jobs:
               echo "::error::stub compile failed for $PAIR — real lib left in place (device will hit the relocation failure again)"
             fi
           done
+          # Round 52 (device paste): under box64 v0.4.5 Xvnc got past lib init and ALL
+          # relocation warnings (non-fatal — only one cosmetic versioned-gnutls symbol
+          # left) and died at REAL server startup: "Fatal server error: Linking lock
+          # file (/tmp/.X0-lock) in place failed: Permission denied". Xvnc's lock
+          # protocol REQUIRES hardlink(2), which this device denies (r51: temp-lock
+          # creat failed in the rootfs /tmp; r52: creat works in the bound dir but
+          # link is denied — no app-writable Android filesystem allows hardlinks).
+          # Patch the ELF directly: retarget Xvnc's link@plt relocations to unlink
+          # (sandbox-proven: unlink returns 0 so LockServer proceeds; the lock file is
+          # unnecessary — the app runs a single host-managed instance and wipes stale
+          # locks before every launch). Pure ELF-table edit, verified below.
+          python3 - <<'PYEOF'
+          import struct
+          TARGET = "pack/rootfs/usr/bin/Xvnc"
+          data = bytearray(open(TARGET, "rb").read())
+          e_shoff = struct.unpack_from("<Q", data, 0x28)[0]
+          e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 0x3A)
+          secs = []
+          for i in range(e_shnum):
+              off = e_shoff + i * e_shentsize
+              sh = struct.unpack_from("<IIQQQQIIQQ", data, off)
+              secs.append(dict(no=sh[0], typ=sh[1], off=sh[4], size=sh[5], hdr=off))
+          st = secs[e_shstrndx]["off"]
+          def sname(s):
+              end = data.index(b"\x00", st + s["no"])
+              return data[st + s["no"]:end].decode()
+          by = {sname(s): s for s in secs}
+          dynsym = by[".dynsym"]; dstr = by[".dynstr"]
+          dsym_off, dsym_sz = dynsym["off"], dynsym["size"]
+          dsym_ent = dynsym["entsize"] if dynsym.get("entsize") else 24
+          dstr_off = dstr["off"]
+          def nm(i):
+              p = struct.unpack_from("<I", data, dsym_off + i * dsym_ent)[0]
+              e = data.index(b"\x00", dstr_off + p)
+              return data[dstr_off + p:e].decode()
+          old_idx = new_idx = None
+          for i in range(dsym_sz // dsym_ent):
+              t = nm(i)
+              if t == "link" and old_idx is None: old_idx = i
+              if t == "unlink" and new_idx is None: new_idx = i
+          if old_idx is None or new_idx is None:
+              print("::warning::Xvnc link-patch skipped: link=%s unlink=%s in .dynsym" % (old_idx, new_idx))
+          else:
+              n = 0
+              for sec in (".rela.plt", ".rela.dyn"):
+                  s = by.get(sec)
+                  if not s: continue
+                  ent = s["entsize"] if s.get("entsize") else 24
+                  for off in range(s["off"], s["off"] + s["size"], ent):
+                      ro, ri, ra = struct.unpack_from("<QQq", data, off)
+                      if (ri >> 32) == old_idx:
+                          struct.pack_into("<QQq", data, off, ro, (new_idx << 32) | (ri & 0xFFFFFFFF), ra)
+                          n += 1
+              if n:
+                  open(TARGET, "wb").write(bytes(data))
+                  print("::notice::Xvnc link@plt retargeted to unlink (%d relocations) — LockServer hardlink bypass shipped" % n)
+              else:
+                  print("::warning::Xvnc link-patch: no relocations referenced link — binary left as-is")
+          PYEOF
+          [ -f pack/rootfs/usr/bin/Xvnc ] && echo "::notice::Xvnc post-patch JUMP_SLOTs for link: $(readelf -r pack/rootfs/usr/bin/Xvnc 2>/dev/null | grep -c ' link@' || echo 0), for unlink: $(readelf -r pack/rootfs/usr/bin/Xvnc 2>/dev/null | grep -c ' unlink@' || echo 0)" || true
           # Closure gate: every non-wrapped NEEDED of the shipped X server binaries
           # must resolve inside the rootfs, or Xvnc dies 'Error loading needed lib'.
           GATEFAIL=0
