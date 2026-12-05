@@ -275,11 +275,13 @@ dump() {
   echo "[nxprobe] ---- ${'$'}1 ----"
   while IFS= read -r L || [ -n "${'$'}L" ]; do echo "[nxprobe] | ${'$'}L"; done < "${'$'}1" 2>&1
 }
-# KEY lines only (builtin case patterns — no grep exec): the smoking gun without flood
+# KEY lines only (builtin case patterns — no grep exec): the smoking gun without flood.
+# 135338: wine exits rc=1 with NO loader/prefix errors — a no-display or other
+# "could not …" failure wouldn't match the old patterns, so they're broadened.
 keys() {
   while IFS= read -r L || [ -n "${'$'}L" ]; do
     case "${'$'}L" in
-      *not*found*|*No*such*|*cannot*|*error*while*loading*|*failed*|*denied*|*FATAL*|*Fatal*)
+      *not*found*|*No*such*|*cannot*|*could*not*|*unable*|*error*while*loading*|*failed*|*denied*|*FATAL*|*Fatal*|*Xlib*|*display*|*wineserver*|*wine:*|*err:*)
         echo "[nxprobe] KEY| ${'$'}L";;
     esac
   done < "${'$'}1" 2>&1

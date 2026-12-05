@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,9 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import com.nexus.gamehub.data.pc.PcSessionLauncher
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
@@ -121,6 +126,27 @@ fun PCConsoleScreen(
                     }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    // COPY OUTPUT: puts the whole console (plan + live output + exit code)
+                    // on the clipboard — full logs instead of screenshots for diagnosis.
+                    if (consoleLines.isNotEmpty() || planSummary.isNotBlank()) {
+                        val clipboard = LocalClipboardManager.current
+                        val context = LocalContext.current
+                        IconButton(onClick = {
+                            val text = buildString {
+                                if (planSummary.isNotBlank()) append(planSummary + "\n")
+                                for (line in consoleLines) append(line + "\n")
+                                if (exitCode != null) append("runtime exited (code $exitCode)\n")
+                            }
+                            clipboard.setText(AnnotatedString(text))
+                            Toast.makeText(
+                                context,
+                                "Console output copied (${consoleLines.size} lines)",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy console output")
+                        }
+                    }
                     if (session != null && exitCode == null) {
                         IconButton(onClick = {
                             session?.let { container.pcSessionLauncher.stop(it) }
