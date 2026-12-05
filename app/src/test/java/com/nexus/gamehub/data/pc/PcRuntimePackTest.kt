@@ -376,8 +376,9 @@ class PcRuntimePackTest {
             assertTrue(cmd.contains("--kill-on-exit"))
             assertEquals(1, cmd.count { it == "-R" })
             assertEquals(2, cmd.count { it == "-b" })
-            // Verbose tracing is re-enabled ONLY in probe mode.
-            assertEquals("2", plan.environment["PROOT_VERBOSE"])
+            // Round-31: the verbose trace flood is OFF even in probe mode (it buried
+            // every probe line and the chain output — log 104730).
+            assertNull(plan.environment["PROOT_VERBOSE"])
             assertEquals("/wineprefix", plan.environment["WINEPREFIX"])
             assertTrue(plan.warnings.any { it.startsWith("probe:") })
             // The probe script itself exercises chdir with plain shell builtins.
@@ -385,11 +386,14 @@ class PcRuntimePackTest {
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$1\" \"\$2\""))
             // Round-28: the probe must EXERCISE and HAND OFF via the real box64 chain
             // (x86_64 wine cannot exec directly on arm64 — device log 092335).
-            // Round-30: the handoff runs the chain as a CHILD with captured output and
-            // reports CHAIN-EXIT at the true console end (log 102824: trace ends
-            // mid-wine-load — no verdict, no output was ever visible).
-            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("\"\$3\" \"\$1\" \"\$2\" >/nexusrom/.nxchain.out"))
+            // Round-31: the chain runs in the BACKGROUND with LIVE builtin streaming
+            // (trace flood off, log 104730) and an explicit STILL-RUNNING verdict.
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("\"\$3\" \"\$1\" \"\$2\" >/nexusrom/.nxchain.out 2>&1 &"))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CHAIN-EXIT rc="))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CHAIN-STILL-RUNNING"))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("chain| "))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("BOX64_LOG=1"))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("WINEDEBUG=+loaddll,+process"))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("SUMMARY: box64="))
             // Round-29: capture + dumps + visibility must be BUILTIN-only (bionic
             // execs die under this proot — device log 095546), plus an explicit

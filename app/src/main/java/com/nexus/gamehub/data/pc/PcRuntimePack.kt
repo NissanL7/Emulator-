@@ -235,15 +235,16 @@ object PcRuntimePack {
      *  214826) — bisects the prefix/chdir/bind visibility, then execs the exact same wine
      *  argv ($1 wine, $2 exe) so one session yields the full bisect. */
     const val PROBE_SCRIPT_NAME: String = "nexus-probe.sh"
-    // Round-29 rewrite. Device log 095546 proved: (a) box64 now LOADS through the
-    // guest glibc loader (ld-linux -> libc.so.6/libm.so.6 all resolve) but exits 126
-    // after a /proc/self/cmdline read; (b) EVERY bionic exec (/system/bin/ls, head,
-    // toybox) dies "Function not implemented" under this proot — which silently
-    // destroyed the round-28 battery's `$(head -1 …)` output capture: the error texts
-    // sat in the .nxstage files unread. This version: output capture + file dumps +
-    // bind-visibility checks use ONLY shell builtins (read/echo/[/: — no exec at
-    // all), an explicit bionic-direct stage decides whether exec-level or
-    // fs-level, and termux-exec's hooks are disabled for bionic children.
+    // Round-30/31 rewrite. 095546 proved box64 loads through the guest loader but
+    // every BIONIC exec dies under this proot (capture must be builtin-only).
+    // 102824/104730 showed the box64->wine chain reaching wine's own lib tree with
+    // NO verdict — the PROOT_VERBOSE=2 flood buried everything and the old exec
+    // handoff could not report the chain's exit/output at all. This version turns
+    // the trace OFF (readable console), LIVE-STREAMS the chain's captured output
+    // (background run + builtin drain loop + builtin SECONDS ticks — bionic sleep/
+    // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
+    // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
+    // the chain so the stall point names itself.
     const val PROBE_SCRIPT: String = """echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -283,15 +284,59 @@ echo "[nxprobe] stage bionic-direct (toybox echo) rc=${'$'}B4"; dump /nexusrom/.
 rm -f /nexusrom/.nxstage.1 /nexusrom/.nxstage.2 /nexusrom/.nxstage.3 /nexusrom/.nxstage.4
 echo "[nxprobe] glibc ld.so.preload content:"; dump /data/data/com.termux/files/usr/glibc/etc/ld.so.preload
 echo "[nxprobe] SUMMARY: box64=${'$'}B1 box64-wine=${'$'}B2 native-bash=${'$'}B3 bionic-direct=${'$'}B4 (rc 0=ok, 126/127=exec failure)"
-echo "[nxprobe] --- handoff (default-mode argv, run as a CHILD so the chain's exit + output can be reported) ---"
+echo "[nxprobe] --- chain run (default-mode argv, LIVE-STREAMED; trace flood is OFF this round) ---"
 if [ -n "${'$'}3" ]; then
   [ -f "${'$'}3" ]; echo "[nxprobe] box64 path is-file -> ${'$'}?"
   [ -f "${'$'}1" ]; echo "[nxprobe] wine path is-file -> ${'$'}?"
-  echo "[nxprobe] running (child): ${'$'}3 ${'$'}1 ${'$'}2"
-  echo "[nxprobe] (NO CHAIN-EXIT line below means the chain HUNG — screenshot whatever is on screen then)"
-  "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1
-  RC=${'$'}?
-  echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (126/127=exec-level, 1/133=guest exit code, 139=segv, 143=killed)"
+  export BOX64_LOG=1
+  export WINEDEBUG=+loaddll,+process
+  echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
+  "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &
+  CHPID=${'$'}!
+  echo "[nxprobe] live chain output follows as [nxprobe] chain| lines (builtin 2s ticks, 120s cap):"
+  # liveness via the jobs builtin — kill -0 lies for zombies (bash may not have
+  # reaped the child yet); jobs reaps + reports Running/Exit accurately.
+  FD3=0
+  SECONDS=0
+  TICKS=0
+  ALIVE=1
+  while :; do
+    if [ "${'$'}FD3" = 0 ]; then exec 3< /nexusrom/.nxchain.out 2>/dev/null && FD3=1; fi
+    if [ "${'$'}FD3" = 1 ]; then
+      while IFS= read -r L <&3 || [ -n "${'$'}L" ]; do [ -n "${'$'}L" ] && echo "[nxprobe] chain| ${'$'}L"; done
+    fi
+    RUNNING=0
+    jobs > /nexusrom/.nxjobs 2>&1
+    while IFS= read -r JL; do
+      case "${'$'}JL" in *Running*) RUNNING=1;; esac
+    done < /nexusrom/.nxjobs
+    if [ "${'$'}RUNNING" = 0 ]; then ALIVE=0; break; fi
+    TICKS=${'$'}((TICKS+1))
+    echo "[nxprobe] tick=${'$'}TICKS chain-alive pid=${'$'}CHPID"
+    [ "${'$'}TICKS" -ge 60 ] && break
+    S0=${'$'}SECONDS
+    while [ ${'$'}((SECONDS-S0)) -lt 2 ]; do :; done
+  done
+  if [ "${'$'}ALIVE" = 0 ]; then
+    [ "${'$'}FD3" = 1 ] && while IFS= read -r L <&3 || [ -n "${'$'}L" ]; do [ -n "${'$'}L" ] && echo "[nxprobe] chain| ${'$'}L"; done
+    wait "${'$'}CHPID"; RC=${'$'}?
+    echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (126/127=exec-level, 1/133=guest exit code, 139=segv, 143=killed)"
+  else
+    RUNNING=0
+    jobs > /nexusrom/.nxjobs 2>&1
+    while IFS= read -r JL; do
+      case "${'$'}JL" in *Running*) RUNNING=1;; esac
+    done < /nexusrom/.nxjobs
+    if [ "${'$'}RUNNING" = 1 ]; then
+      echo "[nxprobe] CHAIN-STILL-RUNNING after 120s — treat as HEADLESS LAUNCH SUCCESS (closing the session stops it; run non-probe mode for the real session)"
+      RC=0
+    else
+      wait "${'$'}CHPID"; RC=${'$'}?
+      echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (126/127=exec-level, 1/133=guest exit code, 139=segv, 143=killed)"
+    fi
+  fi
+  [ "${'$'}FD3" = 1 ] && exec 3<&-
+  echo "[nxprobe] final chain output:"
   dump /nexusrom/.nxchain.out
   rm -f /nexusrom/.nxchain.out
   exit ${'$'}RC
@@ -721,8 +766,10 @@ exec "${'$'}1" "${'$'}2"
                         components.box64Path?.let {
                             guestPath(File(it).canonicalPath)?.let { box64Guest -> cmd.add(box64Guest) }
                         }
-                        env["PROOT_VERBOSE"] = "2"
-                        warnings += "probe: DIAGNOSTIC bisect active — guest shell $shellGuest runs the battery (chdir/bind/exec incl. box64→wine) and hands off via the default-mode argv (PROOT_VERBOSE=2)"
+                        // Round-31: verbose trace OFF — the flood buried every
+                        // [nxprobe] line and the chain's own output (104730). The
+                        // probe script now streams the chain's captured output itself.
+                        warnings += "probe: DIAGNOSTIC bisect active — guest shell $shellGuest runs the builtin battery, then LIVE-STREAMS the box64→wine chain's output and reports CHAIN-EXIT/CHAIN-STILL-RUNNING (trace flood off for readability)"
                     } else {
                         warnings += "probe: no shell found in the rootfs (bin/bash, usr/bin/bash, bin/sh, usr/bin/sh) — running the normal argv; the HOST pre-probe still applies"
                         box64Exec?.let { cmd.add(it) }
