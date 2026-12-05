@@ -249,9 +249,29 @@ ls -ld /system/bin/toybox 2>&1 | head -1
 ls -ld /proc/self 2>&1 | head -1
 ls -ld /dev/urandom 2>&1 | head -1
 ls -ld /nexusrom 2>&1 | head -1
-echo "[nxprobe] --- handoff ---"
-echo "[nxprobe] exec $1 $2"
-exec "$1" "$2"
+echo "[nxprobe] --- exec battery (the REAL chain: box64 -> wine; x86_64 wine cannot exec directly on arm64) ---"
+B1=ERR; B2=ERR; B3=ERR
+if [ -n "${'$'}3" ]; then
+  ls -ld "${'$'}3" 2>&1
+  "${'$'}3" -v >/nexusrom/.nxstage.1 2>&1; B1=${'$'}?
+  echo "[nxprobe] stage box64 rc=${'$'}B1 out: $(head -1 /nexusrom/.nxstage.1 2>&1)"
+  ls -ld "${'$'}1" 2>&1
+  "${'$'}3" "${'$'}1" --version >/nexusrom/.nxstage.2 2>&1; B2=${'$'}?
+  echo "[nxprobe] stage box64->wine rc=${'$'}B2 out: $(head -1 /nexusrom/.nxstage.2 2>&1)"
+else
+  echo "[nxprobe] no box64 arg (no box64 in pack) — box64 stages skipped"
+fi
+/bin/bash -c 'echo nxexec-ok' >/nexusrom/.nxstage.3 2>&1; B3=${'$'}?
+echo "[nxprobe] stage native-bash rc=${'$'}B3 out: $(head -1 /nexusrom/.nxstage.3 2>&1)"
+rm -f /nexusrom/.nxstage.1 /nexusrom/.nxstage.2 /nexusrom/.nxstage.3
+echo "[nxprobe] SUMMARY: box64=${'$'}B1 box64-wine=${'$'}B2 native-bash=${'$'}B3 (rc 0=ok, 126/127=exec failure)"
+echo "[nxprobe] --- handoff (default-mode argv) ---"
+if [ -n "${'$'}3" ]; then
+  echo "[nxprobe] exec ${'$'}3 ${'$'}1 ${'$'}2"
+  exec "${'$'}3" "${'$'}1" "${'$'}2"
+fi
+echo "[nxprobe] legacy handoff (no box64): exec ${'$'}1 ${'$'}2"
+exec "${'$'}1" "${'$'}2"
 """
 
 
@@ -667,8 +687,16 @@ exec "$1" "$2"
                         cmd.add(probeScript)
                         cmd.add(wineGuest)
                         cmd.add("/nexusrom/" + exe.name)
+                        // $3 = box64's GUEST path: the probe's exec battery and handoff
+                        // must run the REAL default-mode chain (box64 -> wine). The old
+                        // probe exec'd wine directly — an x86_64 ELF that can never exec
+                        // on arm64, so its "Function not implemented"/126 handoff failure
+                        // (device log 092335) said nothing about proot's health.
+                        components.box64Path?.let {
+                            guestPath(File(it).canonicalPath)?.let { box64Guest -> cmd.add(box64Guest) }
+                        }
                         env["PROOT_VERBOSE"] = "2"
-                        warnings += "probe: DIAGNOSTIC chdir bisect active — guest shell $shellGuest runs the battery, then execs wine unchanged (PROOT_VERBOSE=2)"
+                        warnings += "probe: DIAGNOSTIC bisect active — guest shell $shellGuest runs the battery (chdir/bind/exec incl. box64→wine) and hands off via the default-mode argv (PROOT_VERBOSE=2)"
                     } else {
                         warnings += "probe: no shell found in the rootfs (bin/bash, usr/bin/bash, bin/sh, usr/bin/sh) — running the normal argv; the HOST pre-probe still applies"
                         box64Exec?.let { cmd.add(it) }

@@ -383,6 +383,37 @@ class PcRuntimePackTest {
             // The probe script itself exercises chdir with plain shell builtins.
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("cd /wineprefix"))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$1\" \"\$2\""))
+            // Round-28: the probe must EXERCISE and HAND OFF via the real box64 chain
+            // (x86_64 wine cannot exec directly on arm64 — device log 092335).
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$3\" \"\$1\" \"\$2\""))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("SUMMARY: box64="))
+        } finally {
+            exe.delete()
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `probe mode passes the box64 guest path for the real-chain battery and handoff`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
+        try {
+            File(tmp, "rootfs/bin").mkdirs()
+            File(tmp, "rootfs/bin/bash").writeText("ELF-bash")
+            File(tmp, "rootfs/bin/box64").writeText("ELF-box64")
+            val components = PcRuntimePack.Components(
+                "/pack/usr/bin/proot", File(tmp, "rootfs/bin/box64").absolutePath, "/usr/bin/wine",
+                File(tmp, "rootfs").absolutePath, File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").absolutePath, "proot",
+            )
+            val plan = PcRuntimePack.buildLaunchPlan(
+                components, exe.absolutePath, "/prefix",
+                probeScript = "/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME,
+            )
+            val cmd = plan.command
+            // ... shell, script, wine, exe, THEN the box64 guest path as the probe's $3.
+            assertEquals("/bin/bash", cmd[cmd.size - 5])
+            assertEquals("/nexusrom/" + PcRuntimePack.PROBE_SCRIPT_NAME, cmd[cmd.size - 4])
+            assertEquals("/bin/box64", cmd[cmd.size - 1])
         } finally {
             exe.delete()
             tmp.deleteRecursively()
