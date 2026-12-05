@@ -283,10 +283,18 @@ echo "[nxprobe] stage bionic-direct (toybox echo) rc=${'$'}B4"; dump /nexusrom/.
 rm -f /nexusrom/.nxstage.1 /nexusrom/.nxstage.2 /nexusrom/.nxstage.3 /nexusrom/.nxstage.4
 echo "[nxprobe] glibc ld.so.preload content:"; dump /data/data/com.termux/files/usr/glibc/etc/ld.so.preload
 echo "[nxprobe] SUMMARY: box64=${'$'}B1 box64-wine=${'$'}B2 native-bash=${'$'}B3 bionic-direct=${'$'}B4 (rc 0=ok, 126/127=exec failure)"
-echo "[nxprobe] --- handoff (default-mode argv) ---"
+echo "[nxprobe] --- handoff (default-mode argv, run as a CHILD so the chain's exit + output can be reported) ---"
 if [ -n "${'$'}3" ]; then
-  echo "[nxprobe] exec ${'$'}3 ${'$'}1 ${'$'}2"
-  exec "${'$'}3" "${'$'}1" "${'$'}2"
+  [ -f "${'$'}3" ]; echo "[nxprobe] box64 path is-file -> ${'$'}?"
+  [ -f "${'$'}1" ]; echo "[nxprobe] wine path is-file -> ${'$'}?"
+  echo "[nxprobe] running (child): ${'$'}3 ${'$'}1 ${'$'}2"
+  echo "[nxprobe] (NO CHAIN-EXIT line below means the chain HUNG — screenshot whatever is on screen then)"
+  "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1
+  RC=${'$'}?
+  echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (126/127=exec-level, 1/133=guest exit code, 139=segv, 143=killed)"
+  dump /nexusrom/.nxchain.out
+  rm -f /nexusrom/.nxchain.out
+  exit ${'$'}RC
 fi
 echo "[nxprobe] legacy handoff (no box64): exec ${'$'}1 ${'$'}2"
 exec "${'$'}1" "${'$'}2"

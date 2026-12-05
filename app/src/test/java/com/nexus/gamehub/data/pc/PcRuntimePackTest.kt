@@ -385,7 +385,11 @@ class PcRuntimePackTest {
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$1\" \"\$2\""))
             // Round-28: the probe must EXERCISE and HAND OFF via the real box64 chain
             // (x86_64 wine cannot exec directly on arm64 — device log 092335).
-            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$3\" \"\$1\" \"\$2\""))
+            // Round-30: the handoff runs the chain as a CHILD with captured output and
+            // reports CHAIN-EXIT at the true console end (log 102824: trace ends
+            // mid-wine-load — no verdict, no output was ever visible).
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("\"\$3\" \"\$1\" \"\$2\" >/nexusrom/.nxchain.out"))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CHAIN-EXIT rc="))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("SUMMARY: box64="))
             // Round-29: capture + dumps + visibility must be BUILTIN-only (bionic
             // execs die under this proot — device log 095546), plus an explicit
