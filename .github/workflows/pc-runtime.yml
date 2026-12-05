@@ -419,10 +419,17 @@ jobs:
           # box64 exactly like wine (wrapped libc, own-arch deps from the rootfs).
           sudo apt-get update -qq >/dev/null 2>&1 || true
           mkdir -p xvnc-debs xvnc-ext
-          sudo apt-get install -y --download-only --no-install-recommends \
-            -o Dir::Cache::archives="$PWD/xvnc-debs" \
-            tigervnc-standalone-server xfonts-base >/dev/null 2>&1 \
-            || echo "::warning::apt download-only failed for Xvnc packages"
+          # apt-get install --download-only with a Dir::Cache override exited 0 but
+          # downloaded NOTHING into the target dir (runner marks the closure cached
+          # under /var/cache). Use the proven apt-get download pattern over the full
+          # recursive dependency closure instead (the libX11 step's pattern).
+          PKGS=$(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances tigervnc-standalone-server xfonts-base 2>/dev/null | grep "^\w" | sort -u)
+          echo "::notice::Xvnc dependency closure: $(echo "$PKGS" | wc -l) packages"
+          [ -n "$PKGS" ] || echo "::error::empty Xvnc dependency closure — apt-cache unavailable?"
+          for P in $PKGS; do
+            (cd xvnc-debs && apt-get download "$P" >/dev/null 2>&1) || true
+          done
+          echo "::notice::downloaded debs: $(ls xvnc-debs/*.deb 2>/dev/null | wc -l)"
           for D in xvnc-debs/*.deb; do
             [ -e "$D" ] || continue
             dpkg -x "$D" xvnc-ext || true
@@ -434,21 +441,34 @@ jobs:
               cp "$SRC" pack/rootfs/usr/bin/$B
               chmod +x pack/rootfs/usr/bin/$B
             else
-              echo "::warning::$B not found in Xvnc debs"
+              echo "::warning::$B not found in the Xvnc deb closure"
             fi
           done
           # xkb keymap data (xkbcomp runs at X server startup; without it Xvnc dies)
           [ -d xvnc-ext/usr/share/X11/xkb ] && { mkdir -p pack/rootfs/usr/share/X11; cp -a xvnc-ext/usr/share/X11/xkb pack/rootfs/usr/share/X11/; } || true
           # X fonts: Xvnc needs the misc font path (the "fixed" font) to start
           [ -d xvnc-ext/usr/share/fonts/X11 ] && { mkdir -p pack/rootfs/usr/share/fonts; cp -a xvnc-ext/usr/share/fonts/X11 pack/rootfs/usr/share/fonts/; } || true
-          # x86_64 shared deps (libxfont2, libpixman, gnutls, ...) — merge, never clobber shipped X11/wine libs
-          if [ -d xvnc-ext/usr/lib/x86_64-linux-gnu ]; then
-            mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu
-            for F in xvnc-ext/usr/lib/x86_64-linux-gnu/*; do
-              B=$(basename "$F")
-              [ -e "pack/rootfs/usr/lib/x86_64-linux-gnu/$B" ] || cp -a "$F" pack/rootfs/usr/lib/x86_64-linux-gnu/ || true
+          # NEEDED shared libs of Xvnc + xkbcomp (readelf) — x86_64 guests run under
+          # box64 exactly like wine (libc/libm wrapped by box64, everything else from
+          # the rootfs). Copy exactly what is required, dereferencing symlinks (the
+          # pack must contain regular files only), never clobbering shipped libs.
+          mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu
+          for BIN in pack/rootfs/usr/bin/Xvnc pack/rootfs/usr/bin/xkbcomp; do
+            [ -f "$BIN" ] || continue
+            for LIB in $(readelf -d "$BIN" 2>/dev/null | grep -oP '(?<=Shared library: \[)[^]]+'); do
+              case "$LIB" in
+                libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|ld-linux*) continue;;
+              esac
+              [ -e "pack/rootfs/usr/lib/x86_64-linux-gnu/$LIB" ] && continue
+              SRC=$(find xvnc-ext -name "$LIB" \( -type f -o -type l \) 2>/dev/null | head -1)
+              if [ -n "$SRC" ]; then
+                cp -aL "$SRC" pack/rootfs/usr/lib/x86_64-linux-gnu/ || true
+              else
+                echo "::warning::$LIB (needed by $(basename "$BIN")) not found in the closure"
+              fi
             done
-          fi
+          done
+          echo "::notice::copied Xvnc runtime libs: $(find pack/rootfs/usr/lib/x86_64-linux-gnu -maxdepth 1 -type f | wc -l) files"
           # Gate (mirrors the libX11/kernel32 gates): Xvnc + xkbcomp + keymaps + fonts.
           if [ ! -f pack/rootfs/usr/bin/Xvnc ]; then
             echo "::error::Xvnc MISSING from rootfs/usr/bin — the in-app display cannot start"
