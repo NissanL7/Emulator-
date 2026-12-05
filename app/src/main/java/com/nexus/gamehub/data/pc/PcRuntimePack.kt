@@ -365,8 +365,21 @@ if [ -n "${'$'}3" ]; then
   lsdir "${'$'}WINEDIR"
   lsdir "${'$'}WINEDIR/../lib"
   lsdir "${'$'}WINEDIR/../lib/wine"
+  # arch-specific PE DLL sets: a 32-bit exe in wow64 mode loads kernel32 from
+  # i386-windows (syswow64); its absence = "could not load kernel32.dll c0000135".
+  for D in x86_64-windows i386-windows; do
+    echo "[nxprobe] dir ${'$'}WINEDIR/../lib/wine/${'$'}D:"
+    N=0
+    for F in "${'$'}WINEDIR/../lib/wine/${'$'}D"/*; do
+      [ -e "${'$'}F" ] || continue
+      N=${'$'}((N+1))
+      case "${'$'}F" in
+        *kernel32*|*ntdll*|*user32*|*gdi32*|*wow64*) echo "[nxprobe]   KEY-DLL ${'$'}F";;
+      esac
+    done
+    echo "[nxprobe] dir-end (${'$'}N entries)"
+  done
   lsdir "${'$'}WINEDIR/../lib/wine/x86_64-unix"
-  lsdir "${'$'}WINEDIR/../lib/wine/aarch64-windows"
   echo "[nxprobe] BOX64_LD_LIBRARY_PATH=${'$'}BOX64_LD_LIBRARY_PATH"
   # KEY lines + verdict LAST — the console end must carry the smoking guns no
   # matter how much dump precedes them (133259: they scrolled off above it).
@@ -415,6 +428,34 @@ exec "${'$'}1" "${'$'}2"
                 return cur.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
             }
             null
+        }
+    }.getOrNull()
+
+    /**
+     * Reads the PE machine type from an MZ executable: 0x14c = i386 (32-bit, needs the
+     * wow64 syswow64/i386-windows DLL set), 0x8664 = x86_64 (system32/x86_64-windows).
+     * Device log (round 39): a 32-bit exe in the wow64 wine died
+     * "could not load kernel32.dll, status c0000135" when its arch's DLL set is absent —
+     * the pack-check line now names the required set up front.
+     */
+    fun peMachine(file: File): String? = runCatching {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val head = ByteArray(0x100)
+            raf.readFully(head)
+            if (!(head[0] == 'M'.code.toByte() && head[1] == 'Z'.code.toByte())) return null
+            val peOff = leInt(head, 0x3C)
+            if (peOff <= 0 || peOff + 6 > head.size) return null
+            val sig = ByteArray(6)
+            raf.seek(peOff.toLong())
+            raf.readFully(sig)
+            if (!(sig[0] == 'P'.code.toByte() && sig[1] == 'E'.code.toByte() && sig[2] == 0.toByte() && sig[3] == 0.toByte())) return null
+            return when (((sig[4].toInt() and 0xFF) or ((sig[5].toInt() and 0xFF) shl 8))) {
+                0x014C -> "i386-32bit(0x14c)"
+                0x8664 -> "x86_64-64bit(0x8664)"
+                0x01C4 -> "arm-32bit(0x1c4)"
+                0xAA64 -> "arm64-64bit(0xaa64)"
+                else -> "machine=0x" + Integer.toHexString(((sig[4].toInt() and 0xFF) or ((sig[5].toInt() and 0xFF) shl 8)))
+            }
         }
     }.getOrNull()
 
@@ -895,6 +936,15 @@ exec "${'$'}1" "${'$'}2"
                 warnings += "pack-check: proot loader=" +
                     (if (loaderFile != null && loaderFile.isFile) "present (${loaderFile.canonicalPath})" else "MISSING — guest exec cannot work without it; re-import the pack")
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
+                val exeMachine = peMachine(exe)
+                warnings += "pack-check: exe PE machine=$exeMachine — " +
+                    when {
+                        exeMachine?.startsWith("i386") == true ->
+                            "32-bit: wow64 mode loads DLLs from lib/wine/i386-windows (syswow64) — kernel32.dll MUST be there"
+                        exeMachine?.startsWith("x86_64") == true ->
+                            "64-bit: DLLs from lib/wine/x86_64-windows (system32) — proven present (wineboot loads kernel32)"
+                        else -> "unknown PE machine — arch-specific DLL set requirement unresolved"
+                    }
                 warnings += "pack-check: seccomp filtering ON (termux proot's designed voided-syscall path; NO_SECCOMP leaked ENOSYS into chdir on device), box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
                 LaunchPlan(cmd, env, "proot", warnings)

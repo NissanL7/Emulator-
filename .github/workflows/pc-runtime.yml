@@ -318,6 +318,21 @@ jobs:
             find pack/rootfs \( -name "libc.so.6" -o -name "libm.so.6" -o -name "ld-linux-x86*" \) 2>/dev/null | head -10
             find pack/rootfs -path "*x86_64-linux-gnu*" -name "libc.so*" 2>/dev/null | head -5
             ls pack/rootfs/wine-9.3-vanilla-wow64/lib 2>/dev/null | head -8
+            # ROUND-39: arch DLL-set honesty — a 32-bit exe in wow64 mode loads
+            # kernel32 from i386-windows (device: c0000135 when absent), a 64-bit
+            # exe from x86_64-windows (wineboot proves it loads). Assert both.
+            WINE_LIB="pack/rootfs/wine-9.3-vanilla-wow64/lib/wine"
+            for D in x86_64-windows i386-windows; do
+              N=$(ls "$WINE_LIB/$D" 2>/dev/null | wc -l)
+              echo "DLL count in $D: $N"
+              if [ "$N" -lt 50 ]; then
+                echo "::error::$D has only $N files — the wow64 wine needs its full arch PE DLL set (kernel32.dll etc.); 32-bit exes CANNOT run without it"
+              elif [ ! -f "$WINE_LIB/$D/kernel32.dll" ]; then
+                echo "::error::$D/kernel32.dll MISSING ($N other files present) — 32-bit exes die 'could not load kernel32.dll, status c0000135'"
+              else
+                echo "::notice::$D OK ($N files, kernel32.dll present)"
+              fi
+            done
           } > fullpack-inspect.txt
           gh api --method PUT "repos/${{ github.repository }}/contents/pc-dump/fullpack-${GITHUB_RUN_ID}.txt" \
             -f message="ci: fullpack inspect dump [skip ci]" \
