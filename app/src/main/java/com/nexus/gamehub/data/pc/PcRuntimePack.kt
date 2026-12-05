@@ -468,27 +468,43 @@ if [ -n "${'$'}3" ]; then
   fi
   [ "${'$'}FD3" = 1 ] && exec 3<&-
   WINEDIR="${'$'}{1%/*}"
-  echo "[nxprobe] ===== final chain output (full) ====="
-  dump /nexusrom/.nxchain.out
-  echo "[nxprobe] ===== wine lib ground truth ====="
+  # Round 46: the full chain dump is GONE - the live [nxprobe] chain| stream already
+  # delivered every line, and re-printing it (plus the old 1900-line DLL listing)
+  # overflowed the console ring and BURIED the verdict sections (device round 46).
+  echo "[nxprobe] ===== ground truth (compact; live stream above, KEY lines below) ====="
   lsdir "${'$'}WINEDIR"
   lsdir "${'$'}WINEDIR/../lib"
   lsdir "${'$'}WINEDIR/../lib/wine"
   # arch-specific PE DLL sets: a 32-bit exe in wow64 mode loads kernel32 from
   # i386-windows (syswow64); its absence = "could not load kernel32.dll c0000135".
+  # Round 46 COMPACT arch listing: count + KEY DLLs matched by BASENAME. The old
+  # full-path pattern *wow64* matched the wine dir name itself
+  # (wine-9.3-vanilla-wow64), flagging every one of the ~1900 files and flooding
+  # the console (device pastes rounds 41-46).
   for D in x86_64-windows i386-windows; do
-    echo "[nxprobe] dir ${'$'}WINEDIR/../lib/wine/${'$'}D:"
     N=0
     for F in "${'$'}WINEDIR/../lib/wine/${'$'}D"/*; do
       [ -e "${'$'}F" ] || continue
       N=${'$'}((N+1))
-      case "${'$'}F" in
-        *kernel32*|*ntdll*|*user32*|*gdi32*|*wow64*) echo "[nxprobe]   KEY-DLL ${'$'}F";;
+      case "${'$'}{F##*/}" in
+        *kernel32*|*ntdll*|*user32*|*gdi32*) echo "[nxprobe]   ${'$'}D/${'$'}{F##*/} PRESENT";;
       esac
     done
-    echo "[nxprobe] dir-end (${'$'}N entries)"
+    echo "[nxprobe] dir ${'$'}D: ${'$'}N entries"
   done
   lsdir "${'$'}WINEDIR/../lib/wine/x86_64-unix"
+  # Round 46 wow64 ground truth: the exe-launch failure 'could not load kernel32.dll
+  # c0000135' (device round 46, rc=53) names kernel32 - answer WHERE it is missing:
+  echo "[nxprobe] wow64| pack x86_64 kernel32.dll: ${'$'}([ -s "${'$'}WINEDIR/../lib/wine/x86_64-windows/kernel32.dll" ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64| pack i386 kernel32.dll: ${'$'}([ -s "${'$'}WINEDIR/../lib/wine/i386-windows/kernel32.dll" ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64| prefix system32 kernel32.dll: ${'$'}([ -s /wineprefix/windows/system32/kernel32.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64| prefix syswow64 kernel32.dll: ${'$'}([ -s /wineprefix/windows/syswow64/kernel32.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64| prefix dosdevices: ${'$'}([ -d /wineprefix/dosdevices ] && echo present || echo missing)"
+  if [ "${'$'}RC" = 53 ]; then
+    echo "[nxprobe] wow64| rc=53 + kernel32 c0000135 = a kernel32.dll the wow64 loader needed was NOT loadable:"
+    echo "[nxprobe] wow64|   prefix syswow64 MISSING above = the prefix's wine.inf DLL install did not complete -> reset the prefix (re-import the pack wipes it) and relaunch"
+    echo "[nxprobe] wow64|   pack i386 MISSING = the import lacks the 32-bit DLL set -> re-download NexusFullRuntimePack.zip and re-import"
+  fi
   echo "[nxprobe] BOX64_LD_LIBRARY_PATH=${'$'}BOX64_LD_LIBRARY_PATH"
   # KEY lines + verdict LAST — the console end must carry the smoking guns no
   # matter how much dump precedes them (133259: they scrolled off above it).

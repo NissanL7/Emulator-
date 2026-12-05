@@ -621,6 +621,18 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `probe reports wow64 kernel32 ground truth compactly`() {
+        // Round-46 device paste: rc=53 'could not load kernel32.dll c0000135' at exe
+        // launch, and the OLD listing flagged EVERY file as KEY-DLL because *wow64*
+        // matched the wine dir name wine-9.3-vanilla-wow64 (~1900 lines buried the
+        // verdict). Compact basename matching + explicit kernel32 file checks now.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("[nxprobe] wow64|"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("syswow64"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("{F##*/}")) // basename match kills the flood
+        assertFalse(PcRuntimePack.PROBE_SCRIPT.contains("final chain output (full)"))
+    }
+
+    @Test
     fun `scaffold dirs are ensured inside the rootfs so proot never builds glue`() {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
         val tmp = createTempDir()
