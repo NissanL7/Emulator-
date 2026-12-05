@@ -275,6 +275,26 @@ dump() {
   echo "[nxprobe] ---- ${'$'}1 ----"
   while IFS= read -r L || [ -n "${'$'}L" ]; do echo "[nxprobe] | ${'$'}L"; done < "${'$'}1" 2>&1
 }
+# KEY lines only (builtin case patterns — no grep exec): the smoking gun without flood
+keys() {
+  while IFS= read -r L || [ -n "${'$'}L" ]; do
+    case "${'$'}L" in
+      *not*found*|*No*such*|*cannot*|*error*while*loading*|*failed*|*denied*|*FATAL*|*Fatal*)
+        echo "[nxprobe] KEY| ${'$'}L";;
+    esac
+  done < "${'$'}1" 2>&1
+}
+# dir listing via pure globbing (no ls/head exec), capped with a builtin counter
+lsdir() {
+  echo "[nxprobe] dir ${'$'}1:"
+  N=0
+  for F in "${'$'}1"/*; do
+    [ -e "${'$'}F" ] || continue
+    N=${'$'}((N+1))
+    [ "${'$'}N" -le 50 ] && echo "[nxprobe]   ${'$'}F"
+  done
+  echo "[nxprobe] dir-end (${'$'}N entries)"
+}
 if [ -n "${'$'}3" ]; then
   echo "[nxprobe] stage box64 rc=${'$'}B1"; dump /nexusrom/.nxstage.1
   echo "[nxprobe] stage box64-wine rc=${'$'}B2"; dump /nexusrom/.nxstage.2
@@ -336,6 +356,14 @@ if [ -n "${'$'}3" ]; then
     fi
   fi
   [ "${'$'}FD3" = 1 ] && exec 3<&-
+  echo "[nxprobe] ===== KEY LINES (errors/failures extracted) ====="
+  keys /nexusrom/.nxchain.out
+  echo "[nxprobe] ===== wine lib ground truth ====="
+  WINEDIR="${'$'}{1%/*}"
+  lsdir "${'$'}WINEDIR"
+  lsdir "${'$'}WINEDIR/../lib"
+  lsdir "${'$'}WINEDIR/../lib/wine"
+  echo "[nxprobe] BOX64_LD_LIBRARY_PATH=${'$'}BOX64_LD_LIBRARY_PATH"
   echo "[nxprobe] final chain output:"
   dump /nexusrom/.nxchain.out
   rm -f /nexusrom/.nxchain.out
