@@ -235,36 +235,54 @@ object PcRuntimePack {
      *  214826) — bisects the prefix/chdir/bind visibility, then execs the exact same wine
      *  argv ($1 wine, $2 exe) so one session yields the full bisect. */
     const val PROBE_SCRIPT_NAME: String = "nexus-probe.sh"
+    // Round-29 rewrite. Device log 095546 proved: (a) box64 now LOADS through the
+    // guest glibc loader (ld-linux -> libc.so.6/libm.so.6 all resolve) but exits 126
+    // after a /proc/self/cmdline read; (b) EVERY bionic exec (/system/bin/ls, head,
+    // toybox) dies "Function not implemented" under this proot — which silently
+    // destroyed the round-28 battery's `$(head -1 …)` output capture: the error texts
+    // sat in the .nxstage files unread. This version: output capture + file dumps +
+    // bind-visibility checks use ONLY shell builtins (read/echo/[/: — no exec at
+    // all), an explicit bionic-direct stage decides whether exec-level or
+    // fs-level, and termux-exec's hooks are disabled for bionic children.
     const val PROBE_SCRIPT: String = """echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
-echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PATH=${'$'}PATH"
-echo "[nxprobe] --- /wineprefix battery (the round-23 blocker) ---"
-ls -ld /wineprefix 2>&1
-cd /wineprefix 2>&1; echo "[nxprobe] cd /wineprefix -> $?"
-mkdir -p /wineprefix/.nxprobe 2>&1; echo "[nxprobe] mkdir .nxprobe -> $?"
-cd /wineprefix/.nxprobe 2>&1; echo "[nxprobe] cd subdir -> $?"
-cd / 2>&1; echo "[nxprobe] cd / -> $?"
-echo "[nxprobe] --- bind visibility (scaffold-dependent binds) ---"
-ls -ld /system/bin/toybox 2>&1 | head -1
-ls -ld /proc/self 2>&1 | head -1
-ls -ld /dev/urandom 2>&1 | head -1
-ls -ld /nexusrom 2>&1 | head -1
-echo "[nxprobe] --- exec battery (the REAL chain: box64 -> wine; x86_64 wine cannot exec directly on arm64) ---"
-B1=ERR; B2=ERR; B3=ERR
+echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
+unset TERMUX_EXEC__PROC_SELF_EXE
+export TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE=disable
+echo "[nxprobe] --- /wineprefix battery (round-23 blocker; builtin tests only) ---"
+[ -d /wineprefix ]; echo "[nxprobe] /wineprefix is-dir(builtin) -> ${'$'}?"
+cd /wineprefix 2>&1; echo "[nxprobe] cd /wineprefix -> ${'$'}?"
+: > /wineprefix/.nxwrite 2>&1; echo "[nxprobe] write /wineprefix/.nxwrite -> ${'$'}?"
+cd /wineprefix/.nxprobe 2>&1; echo "[nxprobe] cd .nxprobe(may-not-exist) -> ${'$'}?"
+cd / 2>&1; echo "[nxprobe] cd / -> ${'$'}?"
+echo "[nxprobe] --- bind visibility (SHELL BUILTINS ONLY — external ls is bionic and dies under this proot) ---"
+[ -f /system/bin/toybox ]; echo "[nxprobe] /system/bin/toybox is-file -> ${'$'}?"
+[ -e /proc/self ]; echo "[nxprobe] /proc/self exists -> ${'$'}?"
+[ -c /dev/urandom ]; echo "[nxprobe] /dev/urandom is-char-dev -> ${'$'}?"
+[ -d /nexusrom ]; echo "[nxprobe] /nexusrom is-dir -> ${'$'}?"
+echo "[nxprobe] --- exec battery (output to files, dumped via the shell's OWN read builtin — bionic head/ls cannot run here) ---"
+B1=ERR; B2=ERR; B3=ERR; B4=ERR
 if [ -n "${'$'}3" ]; then
-  ls -ld "${'$'}3" 2>&1
   "${'$'}3" -v >/nexusrom/.nxstage.1 2>&1; B1=${'$'}?
-  echo "[nxprobe] stage box64 rc=${'$'}B1 out: $(head -1 /nexusrom/.nxstage.1 2>&1)"
-  ls -ld "${'$'}1" 2>&1
   "${'$'}3" "${'$'}1" --version >/nexusrom/.nxstage.2 2>&1; B2=${'$'}?
-  echo "[nxprobe] stage box64->wine rc=${'$'}B2 out: $(head -1 /nexusrom/.nxstage.2 2>&1)"
 else
   echo "[nxprobe] no box64 arg (no box64 in pack) — box64 stages skipped"
 fi
 /bin/bash -c 'echo nxexec-ok' >/nexusrom/.nxstage.3 2>&1; B3=${'$'}?
-echo "[nxprobe] stage native-bash rc=${'$'}B3 out: $(head -1 /nexusrom/.nxstage.3 2>&1)"
-rm -f /nexusrom/.nxstage.1 /nexusrom/.nxstage.2 /nexusrom/.nxstage.3
-echo "[nxprobe] SUMMARY: box64=${'$'}B1 box64-wine=${'$'}B2 native-bash=${'$'}B3 (rc 0=ok, 126/127=exec failure)"
+/system/bin/toybox echo bionic-ok >/nexusrom/.nxstage.4 2>&1; B4=${'$'}?
+dump() {
+  echo "[nxprobe] ---- ${'$'}1 ----"
+  while IFS= read -r L || [ -n "${'$'}L" ]; do echo "[nxprobe] | ${'$'}L"; done < "${'$'}1" 2>&1
+}
+if [ -n "${'$'}3" ]; then
+  echo "[nxprobe] stage box64 rc=${'$'}B1"; dump /nexusrom/.nxstage.1
+  echo "[nxprobe] stage box64-wine rc=${'$'}B2"; dump /nexusrom/.nxstage.2
+fi
+echo "[nxprobe] stage native-bash rc=${'$'}B3"; dump /nexusrom/.nxstage.3
+echo "[nxprobe] stage bionic-direct (toybox echo) rc=${'$'}B4"; dump /nexusrom/.nxstage.4
+rm -f /nexusrom/.nxstage.1 /nexusrom/.nxstage.2 /nexusrom/.nxstage.3 /nexusrom/.nxstage.4
+echo "[nxprobe] glibc ld.so.preload content:"; dump /data/data/com.termux/files/usr/glibc/etc/ld.so.preload
+echo "[nxprobe] SUMMARY: box64=${'$'}B1 box64-wine=${'$'}B2 native-bash=${'$'}B3 bionic-direct=${'$'}B4 (rc 0=ok, 126/127=exec failure)"
 echo "[nxprobe] --- handoff (default-mode argv) ---"
 if [ -n "${'$'}3" ]; then
   echo "[nxprobe] exec ${'$'}3 ${'$'}1 ${'$'}2"

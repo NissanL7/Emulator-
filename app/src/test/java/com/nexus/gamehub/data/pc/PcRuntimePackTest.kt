@@ -387,6 +387,15 @@ class PcRuntimePackTest {
             // (x86_64 wine cannot exec directly on arm64 — device log 092335).
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("exec \"\$3\" \"\$1\" \"\$2\""))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("SUMMARY: box64="))
+            // Round-29: capture + dumps + visibility must be BUILTIN-only (bionic
+            // execs die under this proot — device log 095546), plus an explicit
+            // bionic-direct stage.
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("bionic-direct"))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("PROOT_NO_SECCOMP="))
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("while IFS= read -r L"))
+            // no external capture tools may remain
+            assertFalse(PcRuntimePack.PROBE_SCRIPT.contains("head -1"))
+            assertFalse(PcRuntimePack.PROBE_SCRIPT.contains("ls -ld"))
         } finally {
             exe.delete()
             tmp.deleteRecursively()
