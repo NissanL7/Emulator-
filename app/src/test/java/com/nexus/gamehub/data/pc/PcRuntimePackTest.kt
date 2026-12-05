@@ -399,7 +399,8 @@ class PcRuntimePackTest {
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CHAIN-STILL-RUNNING"))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("chain| "))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("BOX64_LOG=1"))
-            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("WINEDEBUG=+loaddll,+process"))
+            // +process flooded every GetEnvironmentVariableW (round 40); +loaddll keeps DLL visibility
+            assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("WINEDEBUG=+loaddll"))
             assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("SUMMARY: box64="))
             // Round-29: capture + dumps + visibility must be BUILTIN-only (bionic
             // execs die under this proot — device log 095546), plus an explicit

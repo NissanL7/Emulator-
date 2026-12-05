@@ -311,7 +311,10 @@ if [ -n "${'$'}3" ]; then
   [ -f "${'$'}3" ]; echo "[nxprobe] box64 path is-file -> ${'$'}?"
   [ -f "${'$'}1" ]; echo "[nxprobe] wine path is-file -> ${'$'}?"
   export BOX64_LOG=1
-  export WINEDEBUG=+loaddll,+process
+  # +process traced every GetEnvironmentVariableW call — thousands of lines per
+  # second during wineboot's wine.inf install (round 40). +loaddll keeps DLL-load
+  # visibility; err:/fixme lines print regardless of WINEDEBUG.
+  export WINEDEBUG=+loaddll
   echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
   "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &
   CHPID=${'$'}!

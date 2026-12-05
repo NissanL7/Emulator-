@@ -79,9 +79,13 @@ fun PCConsoleScreen(
                 append("env: ${plan.environment.entries.joinToString(", ") { "${it.key}=${it.value}" }}")
             }
             val result = container.pcSessionLauncher.start(exePath) { line ->
-                if (consoleLines.size < PcSessionLauncher.MAX_CONSOLE_LINES) {
-                    consoleLines.add(line)
+                // Keep the LAST MAX_CONSOLE_LINES lines: the probe's verdict + KEY
+                // lines are the END of the output — with a wine flood in between,
+                // head-keeping would scroll the diagnosis off (round 40).
+                if (consoleLines.size >= PcSessionLauncher.MAX_CONSOLE_LINES) {
+                    consoleLines.removeRange(0, 200)
                 }
+                consoleLines.add(line)
             }
             if (result.session != null) {
                 session = result.session

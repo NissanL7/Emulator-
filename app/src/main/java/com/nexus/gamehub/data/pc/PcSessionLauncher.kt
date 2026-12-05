@@ -150,14 +150,18 @@ class PcSessionLauncher(private val context: Context) {
                 env.putIfAbsent("PATH", "/system/bin:/system/xbin")
             }.start()
 
-            // Console pump: real stdout/stderr, capped ring for the UI.
+            // Console pump: real stdout/stderr. ROUND-40 ROOT CAUSE (pasted console:
+            // session died "code 2" at ~28s mid-flood): the old pump BROKE out of the
+            // loop at MAX_CONSOLE_LINES — useLines then CLOSED the pipe, the probe's
+            // next echo died on SIGPIPE and the whole session (wine's first-boot
+            // install in progress!) was killed. The pump now DRAINS FOREVER (until
+            // process EOF) and only stops FORWARDING to the UI past the cap.
             Thread {
                 try {
                     process.inputStream.bufferedReader().useLines { lines ->
                         var count = 0
                         for (line in lines) {
-                            if (count >= MAX_CONSOLE_LINES) break
-                            onOutput(line)
+                            if (count < MAX_CONSOLE_LINES) onOutput(line)
                             count++
                         }
                     }
