@@ -649,6 +649,7 @@ exec "${'$'}1" "${'$'}2"
                 // temporary directory: Permission denied"). Dedicated host dir (proot-only;
                 // the wine prefix lives inside the rootfs).
                 env["PROOT_TMP_DIR"] = winePrefixDir
+                env["WINESERVER_TMP"] = "${winePrefixDir}/../winetmp"
                 // ROUND-32 ROOT CAUSE (device log 111357): without seccomp filtering,
                 // proot's VOIDED syscalls (chdir/fchdir/getcwd are fully emulated in
                 // enter.c and voided to the SYSCALL_AVOIDER) leak the kernel's -ENOSYS
@@ -685,11 +686,18 @@ exec "${'$'}1" "${'$'}2"
                 //    and /sys actually get bound instead of glue-dropped;
                 //  - var/run: the recommended dbus-socket bind walk;
                 //  - data/data/com.termux/files/usr: the Mobox glibc bind's guest path
-                //    (<rootfs>:/data/data/com.termux/files/usr/glibc).
+                //    (<rootfs>:/data/data/com.termux/files/usr/glibc);
+                //  - data/data/com.termux/files/usr/tmp: the Mobox wine build's compiled-in
+                //    runtime dir — wineserver does mkdir <that>/.wine-0 (uid 0) for its
+                //    socket dir and DIES ENOENT when it's missing (device log via pasted
+                //    console: "wineserver: mkdir /data/data/com.termux/files/usr/tmp/
+                //    .wine-0: No such file or directory" -> wine rc=1). mkdir is not
+                //    recursive, so the parent walk must pre-exist in the rootfs.
                 if (components.rootfsPath != null) {
                     val scaffold = listOf(
                         "wineprefix", "system", "dev", "proc", "sys", "tmp", "run", "var/run",
                         "data/data/com.termux/files/usr",
+                        "data/data/com.termux/files/usr/tmp",
                     )
                     var scaffoldOk = true
                     for (d in scaffold) {
@@ -699,7 +707,7 @@ exec "${'$'}1" "${'$'}2"
                     }
                     warnings += "pack-check: rootfs scaffold dirs " +
                         (if (scaffoldOk) "ensured (no glue path for proot's bind canonicalization)" else "partially FAILED (see log)") +
-                        ": wineprefix system dev proc sys tmp run var/run data/…/usr"
+                        ": wineprefix system dev proc sys tmp run var/run data/…/usr data/…/usr/tmp"
                 }
                 val prefixReady = prefixDir?.let { runCatching { it.mkdirs(); it.isDirectory }.getOrDefault(false) } ?: false
                 if (!prefixReady) {
@@ -786,6 +794,21 @@ exec "${'$'}1" "${'$'}2"
                     cmd.add("-b")
                     cmd.add("/system")
                 }
+                // ROUND-38: wineserver's runtime dir. The Mobox wine build does
+                // mkdir <compiled-in prefix>/tmp/.wine-<uid> for its socket dir and
+                // died ENOENT there (pasted console: "wineserver: mkdir
+                // /data/data/com.termux/files/usr/tmp/.wine-0: No such file or
+                // directory" -> wine rc=1). Two-part fix:
+                //  1) the rootfs scaffold now creates that guest path, AND
+                //  2) this bind backs it with a SHORT host dir — unix sockets cap
+                //     sun_path at 108 bytes KERNEL-side (the host path of the socket
+                //     file), and <rootfs>/data/data/com.termux/files/usr/tmp/.wine-0/
+                //     server-… would be ~130. Through this bind the socket path is
+                //     files/pcruntime/winetmp/.wine-0/server-… ≈ 80. WINESERVER_TMP
+                //     is also exported as a hint for builds that honor it.
+                val wineTmpHost = File(File(winePrefixDir).parentFile, "winetmp").apply { mkdirs() }
+                cmd.add("-b")
+                cmd.add("${wineTmpHost.absolutePath}:/data/data/com.termux/files/usr/tmp")
                 if (probeScript != null) {
                     // DIAGNOSTIC mode (chdir-ENOSYS bisect, screenshots 205859/214826): run
                     // the probe script as the proot INIT command under the ROOTFS'S OWN

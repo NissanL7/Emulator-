@@ -231,7 +231,10 @@ class PcRuntimePackTest {
             // loader); NO explicit loader, NO glue bind (device-verbose-proven dead ends).
             val box64Idx = plan.command.indexOf(File(tmp, "rootfs/bin/box64").canonicalPath)
             assertTrue("box64 must be execed via its real host path", box64Idx > 0)
-            assertEquals("--kill-on-exit", plan.command[box64Idx - 1])
+            assertTrue(
+                "--kill-on-exit must precede the box64 exec (binds may follow the flag)",
+                plan.command.subList(0, box64Idx).contains("--kill-on-exit"),
+            )
             val rsCanon = File(tmp, "rootfs").canonicalPath.trimEnd('/')
             assertFalse("identity rootfs bind must not exist", plan.command.contains("$rsCanon:$rsCanon"))
             assertFalse("no glue bind", plan.command.any { it.endsWith(":/nexusbox64") })
@@ -377,7 +380,8 @@ class PcRuntimePackTest {
             // Same binds, same flag set: NO identity binds, kill-on-exit.
             assertTrue(cmd.contains("--kill-on-exit"))
             assertEquals(1, cmd.count { it == "-R" })
-            assertEquals(2, cmd.count { it == "-b" })
+            // roms bind + rootfs->glibc bind + wineserver-tmp bind (+ /system on device)
+            assertEquals(3, cmd.count { it == "-b" })
             // Round-31: the verbose trace flood is OFF even in probe mode (it buried
             // every probe line and the chain output — log 104730).
             assertNull(plan.environment["PROOT_VERBOSE"])
