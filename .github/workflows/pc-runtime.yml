@@ -409,6 +409,59 @@ jobs:
             echo "::notice::libX11.so.6 PRESENT (winex11.drv loadable)"
           fi
 
+      - name: Xvnc + xkb + fonts for the in-app display (x86_64)
+        continue-on-error: true
+        run: |
+          # Round 44: the display lives INSIDE NexusGameHub — no external X server app.
+          # The pack ships Xvnc (virtual X server + VNC server in one; the app's built-in
+          # VNC screen connects to guest 127.0.0.1:5900, shared network namespace), the
+          # xkbcomp/keymap data X needs to start, and X fonts. The guest runs Xvnc under
+          # box64 exactly like wine (wrapped libc, own-arch deps from the rootfs).
+          sudo apt-get update -qq >/dev/null 2>&1 || true
+          mkdir -p xvnc-debs xvnc-ext
+          sudo apt-get install -y --download-only --no-install-recommends \
+            -o Dir::Cache::archives="$PWD/xvnc-debs" \
+            tigervnc-standalone-server xfonts-base >/dev/null 2>&1 \
+            || echo "::warning::apt download-only failed for Xvnc packages"
+          for D in xvnc-debs/*.deb; do
+            [ -e "$D" ] || continue
+            dpkg -x "$D" xvnc-ext || true
+          done
+          for B in Xvnc xkbcomp; do
+            SRC=$(find xvnc-ext -path "*/bin/$B" -type f | head -1)
+            if [ -n "$SRC" ]; then
+              mkdir -p pack/rootfs/usr/bin
+              cp "$SRC" pack/rootfs/usr/bin/$B
+              chmod +x pack/rootfs/usr/bin/$B
+            else
+              echo "::warning::$B not found in Xvnc debs"
+            fi
+          done
+          # xkb keymap data (xkbcomp runs at X server startup; without it Xvnc dies)
+          [ -d xvnc-ext/usr/share/X11/xkb ] && { mkdir -p pack/rootfs/usr/share/X11; cp -a xvnc-ext/usr/share/X11/xkb pack/rootfs/usr/share/X11/; } || true
+          # X fonts: Xvnc needs the misc font path (the "fixed" font) to start
+          [ -d xvnc-ext/usr/share/fonts/X11 ] && { mkdir -p pack/rootfs/usr/share/fonts; cp -a xvnc-ext/usr/share/fonts/X11 pack/rootfs/usr/share/fonts/; } || true
+          # x86_64 shared deps (libxfont2, libpixman, gnutls, ...) — merge, never clobber shipped X11/wine libs
+          if [ -d xvnc-ext/usr/lib/x86_64-linux-gnu ]; then
+            mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu
+            for F in xvnc-ext/usr/lib/x86_64-linux-gnu/*; do
+              B=$(basename "$F")
+              [ -e "pack/rootfs/usr/lib/x86_64-linux-gnu/$B" ] || cp -a "$F" pack/rootfs/usr/lib/x86_64-linux-gnu/ || true
+            done
+          fi
+          # Gate (mirrors the libX11/kernel32 gates): Xvnc + xkbcomp + keymaps + fonts.
+          if [ ! -f pack/rootfs/usr/bin/Xvnc ]; then
+            echo "::error::Xvnc MISSING from rootfs/usr/bin — the in-app display cannot start"
+          elif [ ! -f pack/rootfs/usr/bin/xkbcomp ]; then
+            echo "::error::xkbcomp MISSING — Xvnc dies at startup without it"
+          elif [ ! -d pack/rootfs/usr/share/X11/xkb ]; then
+            echo "::error::xkb keymap data MISSING — Xvnc cannot build its keymap"
+          elif [ ! -d pack/rootfs/usr/share/fonts/X11/misc ]; then
+            echo "::error::X11 misc fonts MISSING — Xvnc refuses to start without the fixed font"
+          else
+            echo "::notice::Xvnc + xkb + fonts shipped (Xvnc $(du -h pack/rootfs/usr/bin/Xvnc | cut -f1), $(find pack/rootfs/usr/share/fonts/X11 -type f | wc -l) font files)"
+          fi
+
       - name: Download our box64/proot and assemble full pack
         env:
           GH_TOKEN: ${{ github.token }}
@@ -492,9 +545,10 @@ jobs:
           on top of the starter pack's Box64 (MIT) + proot (GPL-2.0). Wine stays in its
           versioned directory (Mobox layout); Nexus detects it and strategy "direct"
           (box64 -> wine -> program) automatically.
-          GUI apps: set a display in the session console (Monitor icon) — XServer XSDL
-          (Play Store) = 127.0.0.1:0, opened before launching; the pack ships the x86_64
-          X11 client libs wine's winex11 driver needs. Source links: repository README and docs/PC-RUNTIME.md.
+          GUI apps: pick the IN-APP display in the session console (Monitor icon) — the
+          pack ships Xvnc and the app renders Windows windows on its own built-in screen
+          (tap = click). No external app needed; an external X server address stays
+          available as an optional fallback. Source links: repository README and docs/PC-RUNTIME.md.
           MD
           (cd pack && zip -r ../NexusFullRuntimePack.zip .)
           # Same gate as the starter pack: zero symlink entries allowed.

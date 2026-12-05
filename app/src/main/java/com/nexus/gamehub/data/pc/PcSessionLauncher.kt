@@ -90,7 +90,14 @@ class PcSessionLauncher(private val context: Context) {
             // exited rc=2 on nodrv_CreateWindow) — the only missing piece is DISPLAY.
             // When configured (e.g. the XServer XSDL app at 127.0.0.1:0 = X over TCP
             // port 6000), the guest wine inherits DISPLAY and opens windows there.
-            extraEnv = displayAddress(context)?.let { mapOf("DISPLAY" to it) } ?: emptyMap(),
+            // "vnc" = the IN-APP display (round 44): the probe starts an Xvnc virtual
+            // X server inside the session and our own VNC screen renders it — no
+            // external app. NXVNC=1 is the probe's switch; DISPLAY :0 is the unix socket.
+            when (displayAddress(context)) {
+                null -> emptyMap()
+                "vnc" -> mapOf("DISPLAY" to ":0", "NXVNC" to "1")
+                else -> mapOf("DISPLAY" to displayAddress(context)!!)
+            },
         )
     }
 
@@ -210,9 +217,10 @@ class PcSessionLauncher(private val context: Context) {
     companion object {
         const val MAX_CONSOLE_LINES = 800
 
-        /** Display-mode prefs: null/blank = headless (previous behavior); otherwise an
-         *  X11 display address passed to the guest verbatim. XServer XSDL = 127.0.0.1:0 —
-         *  X over TCP on port 6000 (4713 is XSDL's PulseAudio port, NOT the X port). */
+        /** Display-mode prefs: null/blank = headless; "vnc" = the IN-APP display
+         *  (built-in Xvnc + built-in VNC screen, round 44); any other value is an
+         *  external X11 address passed to the guest verbatim (XServer XSDL app =
+         *  127.0.0.1:0, X over TCP 6000) — kept as an optional fallback only. */
         private const val DISPLAY_PREFS = "pc_display"
 
         fun displayAddress(context: Context): String? =

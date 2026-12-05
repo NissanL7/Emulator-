@@ -525,6 +525,47 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `rfb handshake and raw frame decode`() {
+        val server = java.io.ByteArrayOutputStream()
+        server.write("RFB 003.008\n".toByteArray())
+        server.write(byteArrayOf(1, 1)) // one security type: None(1)
+        server.write(byteArrayOf(0, 0, 0, 0)) // SecurityResult ok
+        server.write(byteArrayOf(0, 10, 0, 6)) // 10x6 framebuffer
+        server.write(ByteArray(16)) // server pixel format (client overrides)
+        server.write(byteArrayOf(0, 0, 0, 4)); server.write("test".toByteArray())
+        // FramebufferUpdate: type 0, padding, 1 rect: x=1 y=2 w=2 h=1, RAW, pixels B,G,R,X
+        server.write(byteArrayOf(0, 0)); server.write(byteArrayOf(0, 1))
+        server.write(byteArrayOf(0, 1, 0, 2, 0, 2, 0, 1, 0, 0, 0, 0))
+        server.write(byteArrayOf(0x10, 0x20, 0x30, 0x00, 0x40, 0x50, 0x60, 0x00))
+        val inS = java.io.DataInputStream(java.io.ByteArrayInputStream(server.toByteArray()))
+        val outB = java.io.ByteArrayOutputStream()
+        val outS = java.io.DataOutputStream(outB)
+        val (w, h) = PcVncClient.handshake(inS, outS)
+        PcVncClient.clientToServer(outS, w, h)
+        assertEquals(10, w); assertEquals(6, h)
+        var rx = -1; var ry = -1; var rw = -1; var rh = -1
+        val rects = mutableListOf<IntArray>()
+        assertEquals(0, inS.readUnsignedByte()) // message type: FramebufferUpdate (read by the client loop)
+        PcVncClient.readFrameUpdate(inS) { x, y, fw, fh, px -> rx = x; ry = y; rw = fw; rh = fh; rects.add(px) }
+        assertEquals(1, rx); assertEquals(2, ry); assertEquals(2, rw); assertEquals(1, rh)
+        // LE B,G,R,X -> ARGB: (0x10,0x20,0x30) -> 0xFF302010 (hex compare: Int literals overflow)
+        assertEquals("FF302010", "%08X".format(rects[0][0])); assertEquals("FF605040", "%08X".format(rects[0][1]))
+        // client bytes: version(12) + None(1) + ClientInit(1) + pixfmt(20) + encodings(8) + full req(10) = 52
+        assertEquals(52, outB.size())
+        assertEquals(1, outB.toByteArray()[12].toInt())
+    }
+
+    @Test
+    fun `probe starts the in-app Xvnc display`() {
+        // Round 44: the display lives INSIDE NexusGameHub — NXVNC=1 makes the probe run
+        // the pack's Xvnc under box64 and surface the VNC-port verdict for our screen.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("NXVNC"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("/usr/bin/Xvnc"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-SecurityTypes None"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("rfbport 5900"))
+    }
+
+    @Test
     fun `scaffold dirs are ensured inside the rootfs so proot never builds glue`() {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
         val tmp = createTempDir()

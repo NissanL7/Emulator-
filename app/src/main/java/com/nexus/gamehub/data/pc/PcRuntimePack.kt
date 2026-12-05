@@ -333,7 +333,38 @@ if [ -n "${'$'}3" ]; then
       # IMMEDIATELY UNLOADED (null-driver fallback -> nodrv_CreateWindow) even with
       # DISPLAY delivered. Either the X server app was not listening, or the rootfs
       # lacks the x86_64 X11 client libs the driver's unix side dlopens. Settle it:
-      XLIBDIR=/data/data/com.termux/files/usr/glibc/usr/lib/x86_64-linux-gnu
+      if [ "${'$'}NXVNC" = 1 ]; then
+        # Round 44 IN-APP display: no external app. A virtual X server (Xvnc, shipped in
+        # the pack) runs INSIDE the session under box64 like wine; our app connects to its
+        # VNC port (proot shares the app's network namespace, so guest 127.0.0.1:5900 IS
+        # the app's 127.0.0.1:5900) and renders the screen natively. X clients reach it
+        # via the literal guest /tmp/.X11-unix socket (one namespace for Xvnc and wine).
+        echo "[nxprobe] display| in-app display: starting built-in Xvnc under box64 (:0 1024x576, VNC 127.0.0.1:5900)"
+        rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
+        "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
+        XVNCWAIT=0
+        while [ "${'$'}XVNCWAIT" -lt 8 ]; do
+          [ -S /tmp/.X11-unix/X0 ] && break
+          XVNCWAIT=${'$'}((XVNCWAIT+1))
+          S0=${'$'}SECONDS
+          while [ ${'$'}((SECONDS-S0)) -lt 1 ]; do :; done
+        done
+        if [ -S /tmp/.X11-unix/X0 ]; then
+          echo "[nxprobe] display| Xvnc socket OK - tap the display icon in the console top bar to open the screen"
+          if exec 3<>"/dev/tcp/127.0.0.1/5900" 2>/nexusrom/.xtcp.err; then
+            echo "[nxprobe] display| VNC port 5900 OPEN (the app's display screen can connect)"
+            exec 3<&-
+          else
+            echo "[nxprobe] display| VNC port 5900 NOT CONNECTABLE - detail:"
+            dump /nexusrom/.xtcp.err
+          fi
+        else
+          echo "[nxprobe] display| Xvnc socket MISSING - log follows (missing binary/fonts/xkbcomp -> re-import the updated full pack)"
+          dump /nexusrom/.xvnc.log
+        fi
+        rm -f /nexusrom/.xvnc.log /nexusrom/.xtcp.err
+      else
+        XLIBDIR=/data/data/com.termux/files/usr/glibc/usr/lib/x86_64-linux-gnu
       for XL in libX11.so.6 libXext.so.6 libxcb.so.1; do
         if [ -f "${'$'}XLIBDIR/${'$'}XL" ]; then
           echo "[nxprobe] display| xlib ${'$'}XL PRESENT"
@@ -359,6 +390,7 @@ if [ -n "${'$'}3" ]; then
         dump /nexusrom/.xtcp.err
       fi
       rm -f /nexusrom/.xtcp.err
+      fi
       ;;
   esac
   echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"

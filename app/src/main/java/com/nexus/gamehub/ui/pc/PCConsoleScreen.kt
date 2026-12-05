@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,8 +49,18 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import com.nexus.gamehub.data.pc.PcSessionLauncher
+import com.nexus.gamehub.data.pc.PcVncClient
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.launch
@@ -73,11 +85,18 @@ fun PCConsoleScreen(
     var exitCode by remember { mutableStateOf<Int?>(null) }
     var started by remember { mutableStateOf(false) }
 
-    // Display layer (round 42): where Windows GUI windows open. Headless = old behavior;
-    // otherwise an X11 address (XServer XSDL app = 127.0.0.1:0, X over TCP port 6000).
+    // Display layer (round 42 + in-app round 44): where Windows GUI windows open.
+    // "vnc" = the built-in display: an Xvnc server runs inside the session and this
+    // app's own VNC screen renders it (no external app, nothing else to install).
     val context = LocalContext.current
     var showDisplayPicker by remember { mutableStateOf(false) }
     var displayAddress by remember { mutableStateOf(PcSessionLauncher.displayAddress(context) ?: "") }
+    var showDisplayOverlay by remember { mutableStateOf(false) }
+    var vncClient by remember { mutableStateOf<PcVncClient?>(null) }
+    var vncBmp by remember { mutableStateOf<Bitmap?>(null) }
+    var vncTick by remember { mutableStateOf(0) }
+    var vncStatus by remember { mutableStateOf("") }
+    if (showDisplayPicker) {
     if (showDisplayPicker) {
         AlertDialog(
             onDismissRequest = { showDisplayPicker = false },
@@ -90,8 +109,9 @@ fun PCConsoleScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     listOf(
+                        "vnc" to "In-app display (built-in screen)",
                         "" to "Headless (no display)",
-                        "127.0.0.1:0" to "XServer XSDL — 127.0.0.1:0",
+                        "127.0.0.1:0" to "XServer XSDL app — 127.0.0.1:0 (optional fallback)",
                     ).forEach { (value, label) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -112,8 +132,9 @@ fun PCConsoleScreen(
                         textStyle = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "X over TCP: port = 6000 + display number (127.0.0.1:1 → port 6001). " +
-                            "Install and OPEN the X server app before launching.",
+                        "In-app display: runs a virtual X server inside the session and renders it here " +
+                            "(the pack ships Xvnc). External address: X over TCP, port = 6000 + display " +
+                            "number; the X server app must be OPEN before launching.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -198,6 +219,30 @@ fun PCConsoleScreen(
                     }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    // IN-APP display (round 44): opens the built-in VNC screen when the
+                    // display mode is "vnc" and a session is live.
+                    if (displayAddress == "vnc" && session != null && exitCode == null) {
+                        IconButton(onClick = {
+                            if (vncClient == null) {
+                                val c = PcVncClient(
+                                    onReady = { w, h ->
+                                        vncBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                        vncStatus = "connected ${w}x${h}"
+                                    },
+                                    onFrame = { x, y, w, h, px ->
+                                        vncBmp?.setPixels(px, 0, w, x, y, w, h)
+                                        vncTick++
+                                    },
+                                    onStatus = { vncStatus = it },
+                                )
+                                vncClient = c
+                                c.start()
+                            }
+                            showDisplayOverlay = true
+                        }) {
+                            Icon(Icons.Filled.SmartDisplay, contentDescription = "Open in-app display")
+                        }
+                    }
                     // DISPLAY picker (round 42): pick where GUI windows open.
                     IconButton(onClick = {
                         displayAddress = PcSessionLauncher.displayAddress(context) ?: ""
@@ -284,6 +329,49 @@ fun PCConsoleScreen(
                     )
                 }
             }
+        }
+    }
+
+    // The built-in Windows display (round 44): full-screen VNC frame, tap = click.
+    if (showDisplayOverlay) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+        ) {
+            val bmp = vncBmp
+            if (bmp != null) {
+                key(vncTick) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Windows display",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(bmp) {
+                                detectTapGestures { off ->
+                                    val vx = (off.x * bmp.width / size.width).toInt().coerceIn(0, bmp.width - 1)
+                                    val vy = (off.y * bmp.height / size.height).toInt().coerceIn(0, bmp.height - 1)
+                                    vncClient?.click(vx, vy)
+                                }
+                            },
+                    )
+                }
+            }
+            Text(
+                (if (bmp != null) "display ${bmp.width}x${bmp.height}" else vncStatus.ifEmpty { "connecting…" }) +
+                    " — tap = click",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
+            )
+            IconButton(
+                onClick = {
+                    vncClient?.stop()
+                    showDisplayOverlay = false
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            ) { Icon(Icons.Filled.Close, contentDescription = "Close display", tint = Color.White) }
         }
     }
 }
