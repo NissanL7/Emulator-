@@ -9,6 +9,28 @@ import java.io.File
 
 class PcRuntimePackTest {
 
+    /** Real ELF64 LE with ONE PT_INTERP program header — the shape the glibc detector parses. */
+    private fun elfWithInterp(interp: String, machine: Int = 183): ByteArray {
+        fun le32(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+        fun le64(v: Long): ByteArray {
+            val b = ByteArray(8)
+            for (i in 0 until 8) b[i] = ((v shr (8 * i)) and 0xFF).toByte()
+            return b
+        }
+        val head = ByteArray(64)
+        head[0] = 0x7F; head[1] = 'E'.code.toByte(); head[2] = 'L'.code.toByte(); head[3] = 'F'.code.toByte()
+        head[4] = 2.toByte(); head[5] = 1.toByte()
+        head[18] = (machine and 0xFF).toByte(); head[19] = ((machine shr 8) and 0xFF).toByte()
+        le64(64L).copyInto(head, 0x20) // e_phoff
+        le32(56).copyInto(head, 0x36)  // e_phentsize
+        le32(1).copyInto(head, 0x38)   // e_phnum
+        val ph = ByteArray(56)
+        le32(3).copyInto(ph, 0) // PT_INTERP
+        le64(128L).copyInto(ph, 8) // p_offset
+        le64((interp.length + 1).toLong()).copyInto(ph, 32) // p_filesz
+        return head + ph + ByteArray(128 - 64 - 56) + (interp + "\u0000").toByteArray(Charsets.US_ASCII)
+    }
+
     private fun elfHeader(machine: Int): ByteArray {
         val bytes = ByteArray(20)
         bytes[0] = 0x7F; bytes[1] = 'E'.code.toByte(); bytes[2] = 'L'.code.toByte(); bytes[3] = 'F'.code.toByte()
@@ -207,14 +229,47 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `host-executable box64 may run direct (round 45 semantic detection)`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        val tmp = createTempDir()
+        try {
+            File(tmp, "rootfs/bin").mkdirs()
+            File(tmp, "rootfs/usr/lib").mkdirs()
+            File(tmp, "rootfs/usr/bin").mkdirs()
+            File(tmp, "rootfs/usr/bin/wine").writeBytes(elfHeader(62))
+            // proot pieces (needed for the proot branch in case b)
+            File(tmp, "usr/bin").mkdirs()
+            File(tmp, "usr/bin/proot").writeText("ELF-proot")
+            File(tmp, "rootfs/lib").mkdirs()
+            File(tmp, "rootfs/lib/ld-linux-aarch64.so.1").writeBytes(elfHeader(183) + ByteArray(300000))
+            // (a) bionic box64: NO PT_INTERP at all -> host-executable -> direct
+            File(tmp, "rootfs/bin/box64").writeBytes(elfHeader(183) + ByteArray(200000))
+            var c = PcRuntimePack.validate(tmp.absolutePath)
+            assertEquals("direct", c.strategy)
+            // (b) guest interp that does NOT exist on the host -> must NOT be direct.
+            // NOTE: healPack patches every patchable PT_INTERP to the guest loader BEFORE
+            // strategy detection, so "interp resolves on host" is not a stable state for
+            // box64 — only a NO-interpreter (bionic) binary can legitimately run direct.
+            File(tmp, "rootfs/bin/box64").writeBytes(elfWithInterp("/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"))
+            c = PcRuntimePack.validate(tmp.absolutePath)
+            assertEquals("proot", c.strategy)
+        } finally {
+            exe.delete(); tmp.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `glibc-linked box64 forces proot with guest argv chain`() {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
         val tmp = createTempDir()
         try {
-            // Mobox-style pack: box64 linked against the rootfs glibc (interp marker present)
+            // Mobox-style pack: box64 linked against the rootfs glibc. Round 45: the
+            // detector is SEMANTIC (parses PT_INTERP and checks the interp against the
+            // HOST fs) — the fixture is a real ELF64 with a PT_INTERP whose path exists
+            // only inside the guest rootfs, like the shipped Mobox box64.
             File(tmp, "rootfs/bin").mkdirs()
             File(tmp, "rootfs/usr/lib").mkdirs()
-            File(tmp, "rootfs/bin/box64").writeBytes(elfHeader(183) + "ld-linux-aarch64.so.1".toByteArray())
+            File(tmp, "rootfs/bin/box64").writeBytes(elfWithInterp("/lib/ld-linux-aarch64.so.1"))
             File(tmp, "rootfs/usr/bin").mkdirs()
             File(tmp, "rootfs/usr/bin/wine").writeBytes(elfHeader(62))
             File(tmp, "rootfs/lib").mkdirs()

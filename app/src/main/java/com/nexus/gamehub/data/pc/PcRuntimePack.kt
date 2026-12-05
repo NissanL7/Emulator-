@@ -75,17 +75,45 @@ object PcRuntimePack {
      * execed directly by Android (its interpreter path does not exist outside the rootfs)
      * — it must run under proot, exactly how Mobox launches it.
      */
-    fun isGlibcLinked(file: File): Boolean = runCatching {
-        val head = ByteArray(8192)
-        var read = 0
-        file.inputStream().use { ins ->
-            while (read < head.size) {
-                val r = ins.read(head, read, head.size - read)
-                if (r < 0) break
-                read += r
+    /**
+     * Reads the PT_INTERP interpreter path of an ELF64 LE binary (null when absent —
+     * bionic/static builds have no interpreter segment).
+     */
+    fun elfInterp(file: File): String? = runCatching {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val head = ByteArray(64).also { raf.readFully(it) }
+            if (head[4] != 2.toByte() || head[5] != 1.toByte()) return@runCatching null
+            val phOff = leLong(head, 0x20)
+            val phEnt = ((head[0x36].toInt() and 0xFF) or ((head[0x37].toInt() and 0xFF) shl 8))
+            val phNum = ((head[0x38].toInt() and 0xFF) or ((head[0x39].toInt() and 0xFF) shl 8))
+            if (phOff <= 0L || phEnt < 56 || phNum == 0) return@runCatching null
+            for (i in 0 until phNum) {
+                raf.seek(phOff + i * phEnt)
+                val ph = ByteArray(56).also { raf.readFully(it) }
+                if (leInt(ph, 0) != 3) continue // PT_INTERP
+                val pOffset = leLong(ph, 8)
+                val pFilesz = leLong(ph, 32)
+                if (pFilesz <= 1 || pFilesz > 4096) return@runCatching null
+                raf.seek(pOffset)
+                val cur = ByteArray(pFilesz.toInt()).also { raf.readFully(it) }
+                return@runCatching cur.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.US_ASCII)
             }
+            null
         }
-        String(head, 0, read, Charsets.US_ASCII).contains("ld-linux")
+    }.getOrNull()
+
+    /**
+     * Round 45 SEMANTIC glibc detection (device round-44 root cause): the old check
+     * grepped "ld-linux" in the FIRST 8KB of the file — a heuristic that silently broke
+     * when the shipped box64's interp string sat outside that window (or the binary was
+     * relaid out), flipping strategy to "direct" and host-execing a guest ELF (device:
+     * error=2, session dead before the probe). Now: an ELF with a PT_INTERP that does
+     * NOT resolve to a host file MUST run under proot; no interpreter (bionic build) or
+     * a host-resolvable interpreter (patched) may run directly.
+     */
+    fun isGlibcLinked(file: File): Boolean = runCatching {
+        val interp = elfInterp(file) ?: return@runCatching false
+        !java.io.File(interp).isFile
     }.getOrDefault(false)
 
     fun elfArch(header: ByteArray): ElfArch {

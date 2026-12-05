@@ -321,6 +321,16 @@ jobs:
             # ROUND-39: arch DLL-set honesty — a 32-bit exe in wow64 mode loads
             # kernel32 from i386-windows (device: c0000135 when absent), a 64-bit
             # exe from x86_64-windows (wineboot proves it loads). Assert both.
+            echo "=== box64 glibc detection (app isGlibcLinked parity: PT_INTERP vs old 8KB grep) ==="
+            for B in pack/bin/box64 pack/rootfs/bin/box64; do
+              [ -f "$B" ] || continue
+              INTERP=$(patchelf --print-interpreter "$B" 2>/dev/null || echo none)
+              WIN=$(head -c 8192 "$B" | grep -c ld-linux || true)
+              echo "$B: PT_INTERP=$INTERP 8KB-ld-linux-hits=$WIN"
+              if [ "$INTERP" != "none" ] && [ "$WIN" = "0" ]; then
+                echo "::error::$B carries PT_INTERP=$INTERP but the string sits beyond the old 8KB window — old APKs misclassify as direct (fixed semantically in app round 45)"
+              fi
+            done
             WINE_LIB="pack/rootfs/wine-9.3-vanilla-wow64/lib/wine"
             for D in x86_64-windows i386-windows; do
               N=$(ls "$WINE_LIB/$D" 2>/dev/null | wc -l)
