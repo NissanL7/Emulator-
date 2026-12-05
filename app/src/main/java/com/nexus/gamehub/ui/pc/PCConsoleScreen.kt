@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.key
@@ -96,7 +95,6 @@ fun PCConsoleScreen(
     var vncBmp by remember { mutableStateOf<Bitmap?>(null) }
     var vncTick by remember { mutableStateOf(0) }
     var vncStatus by remember { mutableStateOf("") }
-    if (showDisplayPicker) {
     if (showDisplayPicker) {
         AlertDialog(
             onDismissRequest = { showDisplayPicker = false },
