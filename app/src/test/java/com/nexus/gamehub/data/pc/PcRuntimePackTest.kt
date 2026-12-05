@@ -658,6 +658,28 @@ class PcRuntimePackTest {
         }
     }
 
+    @Test
+    fun `bare display values fall back to the in-app vnc screen`() {
+        // Round-48 device paste: the user stored the VNC port 5900 in the display
+        // field -> DISPLAY=5900 (no ':') reached the guest, NXVNC was never set, the
+        // probe took the external-XSDL branch (port 11900 refused) and wine died on
+        // nodrv_CreateWindow rc=2 — the round-48 stubs were never exercised. A bare
+        // value must normalize to the in-app screen; real X displays pass through.
+        assertEquals("vnc", PcRuntimePack.normalizeDisplayPref("5900"))
+        assertEquals("vnc", PcRuntimePack.normalizeDisplayPref(" 5900 "))
+        assertEquals("vnc", PcRuntimePack.normalizeDisplayPref("vnc"))
+        assertEquals(":0", PcRuntimePack.normalizeDisplayPref(":0"))
+        assertEquals("127.0.0.1:0", PcRuntimePack.normalizeDisplayPref("127.0.0.1:0"))
+        assertNull(PcRuntimePack.normalizeDisplayPref(null))
+        assertEquals("", PcRuntimePack.normalizeDisplayPref(""))
+    }
+
+    @Test
+    fun `probe self-heals a colon-less DISPLAY onto the in-app screen`() {
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("is not an X display"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("no colon - a bare number like 5900 is a VNC port"))
+    }
+
     private fun createTempDir(): File =
         File.createTempFile("nexuspack", "").apply {
             delete()

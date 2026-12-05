@@ -116,6 +116,23 @@ object PcRuntimePack {
         !java.io.File(interp).isFile
     }.getOrDefault(false)
 
+    /**
+     * Round 49 (device paste): the display field accepts free text and the user had
+     * stored the bare VNC port 5900 — but a bare number is NOT an X display (Xlib
+     * requires host:display or :display). The launcher then passed DISPLAY=5900,
+     * NXVNC was never set, the probe took the external-XSDL branch, and wine died on
+     * nodrv_CreateWindow (rc=2) — the stubs shipped in round 48 were never exercised.
+     * Self-heal: any value without a colon falls back to the in-app VNC screen,
+     * which is the only display that exists inside the guest. Real X display
+     * strings (:0, 127.0.0.1:0) pass through for the external-XSDL fallback.
+     */
+    fun normalizeDisplayPref(raw: String?): String? {
+        if (raw == null) return null
+        val t = raw.trim()
+        if (t.isEmpty() || t == "vnc" || t.contains(':')) return t
+        return "vnc"
+    }
+
     fun elfArch(header: ByteArray): ElfArch {
         if (header.size < 20) return ElfArch.UNKNOWN
         if (header[0] != 0x7F.toByte() || header[1] != 'E'.code.toByte() ||
@@ -356,6 +373,19 @@ if [ -n "${'$'}3" ]; then
       ;;
     *)
       CAP=300
+      # Round 49 self-heal: a value with no colon (e.g. the user typed the VNC port
+      # 5900) is NOT an X display — Xlib fails, winex11.drv unloads, wine dies on
+      # nodrv_CreateWindow. Route it to the built-in in-app screen instead.
+      case "${'$'}DISPLAY" in
+        *:*) : ;;
+        *)
+          if [ "${'$'}NXVNC" != 1 ]; then
+            echo "[nxprobe] display| DISPLAY=${'$'}DISPLAY is not an X display (no colon - a bare number like 5900 is a VNC port) - using the built-in in-app screen instead"
+            NXVNC=1
+            DISPLAY=:0
+            export DISPLAY NXVNC
+          fi ;;
+      esac
       echo "[nxprobe] display| DISPLAY=${'$'}DISPLAY - GUI windows open on the X server app (probe cap ${'$'}((CAP*2))s)"
       # Round 43 XDIAG: the round-42 device paste showed winex11.drv LOADED and
       # IMMEDIATELY UNLOADED (null-driver fallback -> nodrv_CreateWindow) even with

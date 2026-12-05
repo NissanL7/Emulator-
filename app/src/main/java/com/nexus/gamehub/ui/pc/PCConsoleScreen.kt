@@ -132,7 +132,8 @@ fun PCConsoleScreen(
                     Text(
                         "In-app display: runs a virtual X server inside the session and renders it here " +
                             "(the pack ships Xvnc). External address: X over TCP, port = 6000 + display " +
-                            "number; the X server app must be OPEN before launching.",
+                            "number; the X server app must be OPEN before launching. A bare number " +
+                            "(e.g. 5900 — that is a VNC port, not an X display) falls back to the in-app screen.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

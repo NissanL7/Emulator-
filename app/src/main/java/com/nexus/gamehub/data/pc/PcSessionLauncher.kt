@@ -224,8 +224,10 @@ class PcSessionLauncher(private val context: Context) {
         private const val DISPLAY_PREFS = "pc_display"
 
         fun displayAddress(context: Context): String? =
-            context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE)
-                .getString("address", null)?.trim()?.takeIf { it.isNotEmpty() }
+            PcRuntimePack.normalizeDisplayPref(
+                context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE)
+                    .getString("address", null)
+            )
 
         fun setDisplayAddress(context: Context, value: String?) {
             context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE)
