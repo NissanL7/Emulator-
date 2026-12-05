@@ -17,7 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Monitor
-import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -238,7 +238,7 @@ fun PCConsoleScreen(
                             }
                             showDisplayOverlay = true
                         }) {
-                            Icon(Icons.Filled.SmartDisplay, contentDescription = "Open in-app display")
+                            Icon(Icons.Filled.Computer, contentDescription = "Open in-app display")
                         }
                     }
                     // DISPLAY picker (round 42): pick where GUI windows open.
