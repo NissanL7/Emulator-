@@ -469,27 +469,55 @@ jobs:
           [ -d xvnc-ext/usr/share/X11/xkb ] && { mkdir -p pack/rootfs/usr/share/X11; cp -a xvnc-ext/usr/share/X11/xkb pack/rootfs/usr/share/X11/; } || true
           # X fonts: Xvnc needs the misc font path (the "fixed" font) to start
           [ -d xvnc-ext/usr/share/fonts/X11 ] && { mkdir -p pack/rootfs/usr/share/fonts; cp -a xvnc-ext/usr/share/fonts/X11 pack/rootfs/usr/share/fonts/; } || true
-          # NEEDED shared libs of Xvnc + xkbcomp (readelf) — x86_64 guests run under
-          # box64 exactly like wine (libc/libm wrapped by box64, everything else from
-          # the rootfs). Copy exactly what is required, dereferencing symlinks (the
-          # pack must contain regular files only), never clobbering shipped libs.
-          mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu
-          for BIN in pack/rootfs/usr/bin/Xvnc pack/rootfs/usr/bin/xkbcomp; do
-            [ -f "$BIN" ] || continue
-            for LIB in $(readelf -d "$BIN" 2>/dev/null | grep -oP '(?<=Shared library: \[)[^]]+'); do
+          # NEEDED shared libs of Xvnc + xkbcomp — TRANSITIVE to a fixpoint. The
+          # round-46 device log showed Xvnc die on SECOND-LEVEL deps the single-pass
+          # copy missed (libselinux->libpcre2-8, libsystemd->liblz4/libzstd/libcap-ng,
+          # libaudit->libcap-ng, libXfont2->libfontenc): "Error loading needed lib".
+          # Iterate readelf over the shipped binaries AND every copied lib until no
+          # new library appears (max 8 sweeps). x86_64 guests run under box64 exactly
+          # like wine: libc/libm/pthread/rt/resolv are box64-wrapped, everything else
+          # must exist in the rootfs. Symlinks dereferenced (pack ships regular files).
+          COPYDIR=pack/rootfs/usr/lib/x86_64-linux-gnu
+          mkdir -p "$COPYDIR"
+          ITERS=0
+          CHANGED=1
+          while [ "$CHANGED" = 1 ] && [ "$ITERS" -lt 8 ]; do
+            CHANGED=0
+            ITERS=$((ITERS+1))
+            for ELF in pack/rootfs/usr/bin/Xvnc pack/rootfs/usr/bin/xkbcomp "$COPYDIR"/*.so*; do
+              [ -f "$ELF" ] || continue
+              for LIB in $(readelf -d "$ELF" 2>/dev/null | grep -oP '(?<=Shared library: \[)[^]]+'); do
+                case "$LIB" in
+                  libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|ld-linux*) continue;;
+                esac
+                [ -e "$COPYDIR/$LIB" ] && continue
+                SRC=$(find xvnc-ext -name "$LIB" \( -type f -o -type l \) 2>/dev/null | head -1)
+                if [ -n "$SRC" ]; then
+                  cp -aL "$SRC" "$COPYDIR/" 2>/dev/null || true
+                  CHANGED=1
+                else
+                  echo "::warning::$LIB (transitive dep of $(basename "$ELF")) absent from the deb closure"
+                fi
+              done
+            done
+          done
+          echo "::notice::Xvnc transitive closure: $ITERS sweeps, $(find "$COPYDIR" -maxdepth 1 -type f | wc -l) libs shipped"
+          # Closure gate: every non-wrapped NEEDED of the shipped X server binaries
+          # must resolve inside the rootfs, or Xvnc dies 'Error loading needed lib'.
+          GATEFAIL=0
+          for ELF in pack/rootfs/usr/bin/Xvnc pack/rootfs/usr/bin/xkbcomp; do
+            [ -f "$ELF" ] || continue
+            for LIB in $(readelf -d "$ELF" 2>/dev/null | grep -oP '(?<=Shared library: \[)[^]]+'); do
               case "$LIB" in
-                libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|ld-linux*) continue;;
+                libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|ld-linux*) continue;;
               esac
-              [ -e "pack/rootfs/usr/lib/x86_64-linux-gnu/$LIB" ] && continue
-              SRC=$(find xvnc-ext -name "$LIB" \( -type f -o -type l \) 2>/dev/null | head -1)
-              if [ -n "$SRC" ]; then
-                cp -aL "$SRC" pack/rootfs/usr/lib/x86_64-linux-gnu/ || true
-              else
-                echo "::warning::$LIB (needed by $(basename "$BIN")) not found in the closure"
+              if [ ! -e "$COPYDIR/$LIB" ]; then
+                echo "::error::$LIB missing from rootfs — Xvnc will fail to start (nodrv_CreateWindow follows)"
+                GATEFAIL=1
               fi
             done
           done
-          echo "::notice::copied Xvnc runtime libs: $(find pack/rootfs/usr/lib/x86_64-linux-gnu -maxdepth 1 -type f | wc -l) files"
+          [ "$GATEFAIL" = 0 ] && echo "::notice::Xvnc NEEDED closure SATISFIED on shipped libs"
           # Gate (mirrors the libX11/kernel32 gates): Xvnc + xkbcomp + keymaps + fonts.
           if [ ! -f pack/rootfs/usr/bin/Xvnc ]; then
             echo "::error::Xvnc MISSING from rootfs/usr/bin — the in-app display cannot start"
