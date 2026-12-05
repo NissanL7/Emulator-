@@ -356,16 +356,22 @@ if [ -n "${'$'}3" ]; then
     fi
   fi
   [ "${'$'}FD3" = 1 ] && exec 3<&-
-  echo "[nxprobe] ===== KEY LINES (errors/failures extracted) ====="
-  keys /nexusrom/.nxchain.out
-  echo "[nxprobe] ===== wine lib ground truth ====="
   WINEDIR="${'$'}{1%/*}"
+  echo "[nxprobe] ===== final chain output (full) ====="
+  dump /nexusrom/.nxchain.out
+  echo "[nxprobe] ===== wine lib ground truth ====="
   lsdir "${'$'}WINEDIR"
   lsdir "${'$'}WINEDIR/../lib"
   lsdir "${'$'}WINEDIR/../lib/wine"
+  lsdir "${'$'}WINEDIR/../lib/wine/x86_64-unix"
+  lsdir "${'$'}WINEDIR/../lib/wine/aarch64-windows"
   echo "[nxprobe] BOX64_LD_LIBRARY_PATH=${'$'}BOX64_LD_LIBRARY_PATH"
-  echo "[nxprobe] final chain output:"
-  dump /nexusrom/.nxchain.out
+  # KEY lines + verdict LAST — the console end must carry the smoking guns no
+  # matter how much dump precedes them (133259: they scrolled off above it).
+  echo "[nxprobe] ===== KEY LINES (errors/failures extracted) ====="
+  keys /nexusrom/.nxchain.out
+  echo "[nxprobe] ===== FINAL VERDICT: rc=${'$'}RC (126/127=exec-level, 1/133=guest exit, 139=segv, 143=killed; no rc here = still running) ====="
+  echo "[nxprobe] ===== END OF PROBE — nothing below this line ====="
   rm -f /nexusrom/.nxchain.out
   exit ${'$'}RC
 fi
