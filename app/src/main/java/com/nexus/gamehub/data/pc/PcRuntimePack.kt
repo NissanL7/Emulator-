@@ -290,7 +290,8 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 56 (Xvnc socket-wait 90s + nx-diag.txt; if this line is absent the installed APK predates round 56)"
+echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
 unset TERMUX_EXEC__PROC_SELF_EXE
@@ -401,11 +402,14 @@ if [ -n "${'$'}3" ]; then
         rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
         BOX64_EMULATED_LIBS=libgnutls.so.30 "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
         XVNCWAIT=0
-        while [ "${'$'}XVNCWAIT" -lt 60 ]; do
+        while [ "${'$'}XVNCWAIT" -lt 90 ]; do
           [ -S /tmp/.X11-unix/X0 ] && break
           XVNCWAIT=${'$'}((XVNCWAIT+1))
           S0=${'$'}SECONDS
           while [ ${'$'}((SECONDS-S0)) -lt 1 ]; do :; done
+          if [ ${'$'}((XVNCWAIT % 10)) = 0 ]; then
+            echo "[nxprobe] display| Xvnc starting... ${'$'}XVNCWAIT s (socket not up yet - first start compiles a lot of code; wine launches when the server is ready)"
+          fi
         done
         if [ -S /tmp/.X11-unix/X0 ]; then
           XVNCSTATE="socket-ok-after-${'$'}XVNCWAIT s"
@@ -419,7 +423,7 @@ if [ -n "${'$'}3" ]; then
           fi
         else
           XVNCSTATE="socket-MISSING-after-${'$'}XVNCWAIT s"
-          echo "[nxprobe] display| Xvnc socket MISSING after ${'$'}XVNCWAIT s - Xvnc died at startup or is still initializing; log follows (relocation/symbol errors = box64 wrapped-lib issue; missing binary/fonts/xkbcomp = re-import the updated full pack)"
+          echo "[nxprobe] display| Xvnc socket MISSING after ${'$'}XVNCWAIT s - wine will fail nodrv_CreateWindow; full Xvnc log re-printed at the END of this run (see nx-diag.txt)"
           dump /nexusrom/.xvnc.log
         fi
         # Round 54: long chain runs scroll the console and pastes lose the display
@@ -434,7 +438,9 @@ if [ -n "${'$'}3" ]; then
           echo "--- Xvnc log ---"
           cat /nexusrom/.xvnc.log 2>/dev/null || echo "(none)"
         } > /nexusrom/nx-diag.txt 2>/dev/null
-        rm -f /nexusrom/.xvnc.log /nexusrom/.xtcp.err
+        # Round 56: the Xvnc log must SURVIVE until the end-of-run diagnosis — the
+        # chain takes minutes and Xvnc may create the socket late or die mid-run.
+        rm -f /nexusrom/.xtcp.err
       else
         XLIBDIR=/data/data/com.termux/files/usr/glibc/usr/lib/x86_64-linux-gnu
       for XL in libX11.so.6 libXext.so.6 libxcb.so.1; do
@@ -554,8 +560,17 @@ if [ -n "${'$'}3" ]; then
   # matter how much dump precedes them (133259: they scrolled off above it).
   echo "[nxprobe] ===== KEY LINES (errors/failures extracted) ====="
   keys /nexusrom/.nxchain.out
-  # Round 54: re-stream the persisted display diagnostics right before the verdict —
-  # even a truncated paste that starts mid-chain then shows the Xvnc state + log.
+  # Round 56: POST-CHAIN diagnosis — the chain ran for minutes, so this is the
+  # authoritative final state: was Xvnc's socket present when everything ended,
+  # and Xvnc's complete startup log (survives every paste truncation: the file
+  # also persists at roms/pc/nx-diag.txt on the HOST filesystem).
+  {
+    echo "=== NexusGameHub display diagnostics (round 56, post-chain) ==="
+    echo "DISPLAY=${'$'}DISPLAY NXVNC=${'$'}NXVNC"
+    echo "socket /tmp/.X11-unix/X0 at chain exit: $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT - Xvnc was alive || echo MISSING - Xvnc never started or died)"
+    echo "--- Xvnc log (full) ---"
+    cat /nexusrom/.xvnc.log 2>/dev/null || echo "(none)"
+  } > /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] diag| persisted display diagnostics follow:"
   dump /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] ===== FINAL VERDICT: rc=${'$'}RC (126/127=exec-level, 1/133=guest exit, 139=segv, 143=killed; no rc here = still running) ====="

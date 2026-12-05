@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -62,6 +63,7 @@ import com.nexus.gamehub.data.pc.PcSessionLauncher
 import com.nexus.gamehub.data.pc.PcVncClient
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -95,6 +97,26 @@ fun PCConsoleScreen(
     var vncBmp by remember { mutableStateOf<Bitmap?>(null) }
     var vncTick by remember { mutableStateOf(0) }
     var vncStatus by remember { mutableStateOf("") }
+    // Round 56 (device paste): console pastes keep losing the probe's display
+    // section, so the UI derives Xvnc's state ITSELF — the guest /tmp is a bind of
+    // files/pcruntime/winetmp (proot shares the app's filesystem view), so the
+    // Xvnc unix socket appears HOST-side and can be polled with plain File.exists.
+    var xvncSocketUp by remember { mutableStateOf(false) }
+    var xvncWaitSec by remember { mutableStateOf(0) }
+    LaunchedEffect(displayAddress, session != null, exitCode == null) {
+        val live = displayAddress == "vnc" && session != null && exitCode == null
+        if (!live) {
+            xvncSocketUp = false
+            xvncWaitSec = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            xvncSocketUp = PcSessionLauncher.xvncSocketFile(context).exists()
+            if (xvncSocketUp) break
+            delay(1000)
+            xvncWaitSec++
+        }
+    }
     if (showDisplayPicker) {
         AlertDialog(
             onDismissRequest = { showDisplayPicker = false },
@@ -218,9 +240,10 @@ fun PCConsoleScreen(
                     }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
-                    // IN-APP display (round 44): opens the built-in VNC screen when the
-                    // display mode is "vnc" and a session is live.
-                    if (displayAddress == "vnc" && session != null && exitCode == null) {
+                    // IN-APP display (round 44 + r56 gate): opens the built-in VNC
+                    // screen only once Xvnc's socket actually exists (host-side poll)
+                    // — before that the console shows the "Xvnc: starting…" status.
+                    if (displayAddress == "vnc" && session != null && exitCode == null && xvncSocketUp) {
                         IconButton(onClick = {
                             if (vncClient == null) {
                                 val c = PcVncClient(
@@ -284,6 +307,20 @@ fun PCConsoleScreen(
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            // Round 56: live Xvnc status line — independent of the probe console.
+            if (displayAddress == "vnc" && session != null && exitCode == null) {
+                item {
+                    Text(
+                        if (xvncSocketUp)
+                            "Xvnc: READY — tap the Computer icon (top bar) to open the display"
+                        else
+                            "Xvnc: starting… (${xvncWaitSec}s — first start compiles a lot of code; typically ready within ~1 min; wine launches after the server is up)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (xvncSocketUp) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (errorText != null) {
                 item {
                     Text(

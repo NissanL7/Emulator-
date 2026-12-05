@@ -229,6 +229,17 @@ class PcSessionLauncher(private val context: Context) {
                     .getString("address", null)
             )
 
+        /**
+         * Round 56 (device paste): the console is scroll-truncated and pastes keep
+         * losing the probe's display section, so the UI must know Xvnc's state by
+         * itself. The guest /tmp is a bind of files/pcruntime/winetmp — proot shares
+         * the app's network namespace AND filesystem view — so the Xvnc socket
+         * /tmp/.X11-unix/X0 appears HOST-side at exactly this path. Polling it gives
+         * the console live "Xvnc starting…/ready" truth independent of any paste.
+         */
+        fun xvncSocketFile(context: Context): File =
+            File(File(File(context.filesDir, "pcruntime"), "winetmp"), ".X11-unix/X0")
+
         fun setDisplayAddress(context: Context, value: String?) {
             context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE)
                 .edit().putString("address", value?.trim()?.takeIf { it.isNotEmpty() }).apply()

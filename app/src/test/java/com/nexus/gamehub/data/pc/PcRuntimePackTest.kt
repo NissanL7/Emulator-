@@ -683,17 +683,18 @@ class PcRuntimePackTest {
     }
 
     @Test
-    fun `xvnc gets a 60 second startup window and persists its diagnostics`() {
-        // Round-50 paste: Xvnc under box64 dynarec initializes slowly (fonts, modules,
-        // wrapped-lib probing); the old 8s socket window expired before a healthy Xvnc
-        // could create /tmp/.X11-unix/X0, reading as a hard failure. Round 53 paste:
-        // the console scrollback lost the whole display section — the verdict and the
-        // Xvnc log must also persist to nx-diag.txt in the roms dir and be re-streamed
-        // right before the FINAL VERDICT.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 60"))
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket OK after"))
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket MISSING after"))
+    fun `xvnc gets a 90 second window, marks its build, and diagnoses post-chain`() {
+        // Round-50 paste: Xvnc under box64 dynarec initializes slowly. Round 53/55
+        // pastes: the console lost the display section AND the run used a stale APK
+        // (no diag re-stream, no FINAL VERDICT) — so the probe now (a) prints a
+        // probe-build marker first line so a stale install is instantly visible,
+        // (b) waits up to 90s with progress lines, (c) rewrites nx-diag.txt AFTER
+        // the chain with the socket end-state + full Xvnc log and re-streams it.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 56"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 90"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc starting..."))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("nx-diag.txt"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("post-chain"))
     }
 
     @Test
