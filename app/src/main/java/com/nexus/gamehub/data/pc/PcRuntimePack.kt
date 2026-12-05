@@ -401,14 +401,14 @@ if [ -n "${'$'}3" ]; then
         rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
         "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
         XVNCWAIT=0
-        while [ "${'$'}XVNCWAIT" -lt 8 ]; do
+        while [ "${'$'}XVNCWAIT" -lt 30 ]; do
           [ -S /tmp/.X11-unix/X0 ] && break
           XVNCWAIT=${'$'}((XVNCWAIT+1))
           S0=${'$'}SECONDS
           while [ ${'$'}((SECONDS-S0)) -lt 1 ]; do :; done
         done
         if [ -S /tmp/.X11-unix/X0 ]; then
-          echo "[nxprobe] display| Xvnc socket OK - tap the display icon in the console top bar to open the screen"
+          echo "[nxprobe] display| Xvnc socket OK after ${'$'}XVNCWAIT s - tap the display icon in the console top bar to open the screen"
           if exec 3<>"/dev/tcp/127.0.0.1/5900" 2>/nexusrom/.xtcp.err; then
             echo "[nxprobe] display| VNC port 5900 OPEN (the app's display screen can connect)"
             exec 3<&-
@@ -417,7 +417,7 @@ if [ -n "${'$'}3" ]; then
             dump /nexusrom/.xtcp.err
           fi
         else
-          echo "[nxprobe] display| Xvnc socket MISSING - log follows (missing binary/fonts/xkbcomp -> re-import the updated full pack)"
+          echo "[nxprobe] display| Xvnc socket MISSING after ${'$'}XVNCWAIT s - Xvnc died at startup or is still initializing; log follows (relocation/symbol errors = box64 wrapped-lib issue; missing binary/fonts/xkbcomp = re-import the updated full pack)"
           dump /nexusrom/.xvnc.log
         fi
         rm -f /nexusrom/.xvnc.log /nexusrom/.xtcp.err

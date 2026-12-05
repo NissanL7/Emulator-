@@ -322,7 +322,7 @@ jobs:
             # kernel32 from i386-windows (device: c0000135 when absent), a 64-bit
             # exe from x86_64-windows (wineboot proves it loads). Assert both.
             echo "=== box64 versions per Mobox channel (device runs the pinned one; X-lib symbol bridging depends on its age) ==="
-            for B in extracted/box86-box64-binaries-*/glibc/bin/box64 extracted/boxpkg-*/bin/box64 extracted/boxpkg-*/usr/bin/box64 pack/rootfs/bin/box64; do
+            for B in extracted/box86-box64-binaries-*/glibc/bin/box64 extracted/boxpkg-*/bin/box64 extracted/boxpkg-*/usr/bin/box64 extracted/boxpkg-*/box64 pack/rootfs/bin/box64; do
               [ -f "$B" ] || continue
               VER=$(strings "$B" 2>/dev/null | grep -m1 -oE "Box64( with Dynarec)? v[0-9][0-9.]*( built on [A-Za-z0-9 :]*)?" || true)
               if [ -z "$VER" ]; then
@@ -511,14 +511,21 @@ jobs:
             done
           done
           echo "::notice::Xvnc transitive closure: $ITERS sweeps, $(find "$COPYDIR" -maxdepth 1 -type f | wc -l) libs shipped"
-          # Round 48 (device log): Xvnc still died under the Mobox box64 v0.2.7 — its
+          # Round 48 (device log): Xvnc died under the Mobox box64 v0.2.7 — its
           # wrapped-libc/libgcrypt bridging predates symbols the JAMMY libs import:
           # libselinux -> __fgets_unlocked_chk, libsystemd -> gcry_*/close_range
-          # ("Error relocating Plt symbols" at INIT, before any code runs). These two
-          # libs are peripheral for a headless VNC X server (journald logging, SELinux
-          # policy) — replace them with generated no-op stubs exporting the same
-          # symbols (return 0/NULL). Wine's stack is untouched (wine imports neither).
-          for PAIR in libsystemd.so.0 libselinux.so.1; do
+          # ("Error relocating Plt symbols" at INIT, before any code runs). Round 50
+          # (device log): the stubs fixed those inits (both libs now load emulated
+          # clean), but Xvnc's OWN PLT still failed — gnutls_*/gcry_* against an
+          # incomplete v0.2.7 wrap bridge, avc_*/sd_* because v0.2.7's wrap fallback
+          # never registers emulated-stub symbols for the main ELF. Stub gnutls and
+          # gcrypt too (Xvnc runs with -SecurityTypes None; wine never loads either
+          # in this stack) — with the newer channel box64, the selinux/systemd stubs
+          # now also resolve properly for the main ELF.
+          # These libs are peripheral for a headless VNC X server (journald logging,
+          # SELinux policy, TLS) — replace them with generated no-op stubs exporting
+          # the same symbols (return 0/NULL). Wine's stack is untouched.
+          for PAIR in libsystemd.so.0 libselinux.so.1 libgnutls.so.30 libgcrypt.so.20; do
             REAL=$(find xvnc-ext -name "$PAIR" \( -type f -o -type l \) 2>/dev/null | head -1)
             if [ -z "$REAL" ]; then echo "::warning::$PAIR not present to stub — leaving as-is"; continue; fi
             TGT=$(readlink -f "$REAL" 2>/dev/null || true); { [ -n "$TGT" ] && [ -e "$TGT" ]; } || TGT="$REAL"
@@ -592,10 +599,31 @@ jobs:
             fi
           done
           test -f pack/libexec/proot/loader || { echo "::error::proot loader missing after artifact download — aborting pack assembly"; exit 0; }
-          # Prefer Mobox's pinned box64: the build proven against their wine+rootfs.
-          # Our mainline build hit "Global Symbol __libc_start_main not found" with wine.
-          MOBOX_BOX64=$(find extracted/*/glibc/bin -maxdepth 1 -type f -name box64 2>/dev/null | head -1)
-          [ -n "$MOBOX_BOX64" ] || MOBOX_BOX64=$(find extracted/boxpkg-* -type f -name box64 2>/dev/null | sort | tail -1)
+          # Prefer Mobox's box64 — the builds proven against their wine+rootfs (our
+          # own mainline build hit "Global Symbol __libc_start_main not found" with
+          # wine). Round 50 (device paste): the OLD pinned v0.2.7 (Dec 23 2023) fixed
+          # libselinux/libsystemd init via the stubs, but then failed to resolve
+          # Xvnc's OWN PLT (gnutls_*/gcry_*/avc_*/sd_* "not found in /usr/bin/Xvnc"):
+          # v0.2.7-era wrapped-lib bridging + a wrap-fallback that never registers the
+          # emulated stub's symbols for the main ELF — fixed in newer box64. Mobox's
+          # bundle ships dated channels (opt/box: jan18 > nov10 > dec23); pick the
+          # NEWEST glibc-linked candidate instead of blindly pinning the old one.
+          command -v patchelf >/dev/null || { sudo apt-get update -qq >/dev/null 2>&1 || true; sudo apt-get install -y -qq patchelf >/dev/null 2>&1 || true; }
+          MOBOX_BOX64=""
+          for C in $(printf '%s\n' extracted/boxpkg-jan18/box64 extracted/boxpkg-nov10/box64 extracted/boxpkg-*/box64 extracted/*/glibc/bin/box64 2>/dev/null | awk '!seen[$0]++'); do
+            [ -f "$C" ] || continue
+            INTERP=$(patchelf --print-interpreter "$C" 2>/dev/null || echo none)
+            BANNER=$(strings "$C" 2>/dev/null | grep -m1 -oE "Box64( with Dynarec)? v[0-9][0-9.]*" || echo "no-banner")
+            case "$INTERP" in
+              *ld-linux*)
+                if [ -z "$MOBOX_BOX64" ]; then
+                  MOBOX_BOX64="$C"
+                  echo "::notice::box64 selected: $C ($BANNER, glibc interp=$INTERP, $(du -h "$C" | cut -f1)) — newer channels fix the v0.2.7 PLT-resolution gaps"
+                fi ;;
+              *) echo "::notice::box64 candidate skipped: $C (interp=$INTERP, not glibc-linked; banner=$BANNER)" ;;
+            esac
+          done
+          [ -n "$MOBOX_BOX64" ] || echo "::warning::no glibc-linked box64 candidate — falling back to our mainline build"
           if [ -n "$MOBOX_BOX64" ]; then
             echo "::notice::replacing box64 with Mobox-pinned build: $MOBOX_BOX64 ($(file -b "$MOBOX_BOX64" | cut -c1-60))"
             cp -f "$MOBOX_BOX64" pack/bin/box64

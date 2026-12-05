@@ -680,6 +680,16 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("no colon - a bare number like 5900 is a VNC port"))
     }
 
+    @Test
+    fun `xvnc gets a 30 second startup window`() {
+        // Round-50 paste: Xvnc under box64 dynarec initializes slowly (fonts, modules,
+        // wrapped-lib probing); the old 8s socket window expired before a healthy Xvnc
+        // could create /tmp/.X11-unix/X0, reading as a hard failure.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 30"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket OK after"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket MISSING after"))
+    }
+
     private fun createTempDir(): File =
         File.createTempFile("nexuspack", "").apply {
             delete()
