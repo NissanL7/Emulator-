@@ -71,7 +71,8 @@ class GameRepository(
                     return@withContext ImportOutcome(
                         null, false, failed,
                         "ZIP archive is ${size / (1024 * 1024)} MB (cap ${MAX_ZIP_BYTES / (1024 * 1024)} MB). " +
-                            "Extract the ROM and import it directly.",
+                            "Game ZIPs: extract and import the game file directly. " +
+                            "A runtime pack (Nexus*Pack.zip) does NOT go here — use PC Compatibility -> Import pack (ZIP).",
                     )
                 }
                 val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
@@ -112,7 +113,7 @@ class GameRepository(
                 )
             }
 
-            val duplicate = gameDao.countDuplicates(dest.name, total) > 0
+            val duplicate = duplicateWithLiveFile(dest.name, total)
             if (duplicate) {
                 dest.delete()
                 return@withContext ImportOutcome(null, true, scan, "Duplicate of an already-imported file.")
@@ -141,7 +142,7 @@ class GameRepository(
         if (scan.platformId == "unknown") {
             return@withContext ImportOutcome(null, false, scan, scan.message)
         }
-        val duplicate = gameDao.countDuplicates(scan.effectiveName, scan.effectiveBytes.size.toLong()) > 0
+        val duplicate = duplicateWithLiveFile(scan.effectiveName, scan.effectiveBytes.size.toLong())
         if (duplicate) return@withContext ImportOutcome(null, true, scan, "Duplicate of an already-imported file.")
 
         val platformDir = File(romsDir, scan.platformId).apply { mkdirs() }
@@ -161,6 +162,29 @@ class GameRepository(
         )
         val id = gameDao.insert(entity)
         ImportOutcome(entity.copy(id = id), false, scan, null)
+    }
+
+
+    /**
+     * Round-36 dedupe-with-repair: a DB row alone is NOT a duplicate — the backing
+     * file must still exist with the recorded size (device 141715/141839: rows
+     * survived while files/ was wiped, so re-imports were flagged "Duplicate" and
+     * the library pointed at missing files). Live duplicate -> true. Every row
+     * whose file is missing is deleted here (repair), so a fresh import proceeds.
+     */
+    private suspend fun duplicateWithLiveFile(fileName: String, size: Long): Boolean {
+        val rows = gameDao.findDuplicates(fileName, size)
+        if (rows.isEmpty()) return false
+        var live = false
+        for (row in rows) {
+            val f = File(row.filePath)
+            if (f.isFile && f.length() == row.fileSize) {
+                live = true
+            } else {
+                gameDao.delete(row)
+            }
+        }
+        return live
     }
 
     suspend fun getById(id: Long): GameEntity? = gameDao.getById(id)

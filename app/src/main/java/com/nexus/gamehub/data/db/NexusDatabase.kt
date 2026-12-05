@@ -67,6 +67,9 @@ interface GameDao {
     @Query("SELECT COUNT(*) FROM games WHERE fileName = :fileName AND fileSize = :size")
     suspend fun countDuplicates(fileName: String, size: Long): Int
 
+    @Query("SELECT * FROM games WHERE fileName = :fileName AND fileSize = :size")
+    suspend fun findDuplicates(fileName: String, size: Long): List<GameEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(game: GameEntity): Long
 
