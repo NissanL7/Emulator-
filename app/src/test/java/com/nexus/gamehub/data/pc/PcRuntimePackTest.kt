@@ -517,6 +517,11 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CAP=60"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CAP=300"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("[nxprobe] display|"))
+        // Round-43 XDIAG: libX11 presence + live X-port connect settle why winex11.drv
+        // loaded+unloaded in the round-42 paste (X server not running vs libs missing).
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("libX11.so.6"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("/dev/tcp/"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("winex11.so"))
     }
 
     @Test

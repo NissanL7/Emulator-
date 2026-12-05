@@ -329,6 +329,36 @@ if [ -n "${'$'}3" ]; then
     *)
       CAP=300
       echo "[nxprobe] display| DISPLAY=${'$'}DISPLAY - GUI windows open on the X server app (probe cap ${'$'}((CAP*2))s)"
+      # Round 43 XDIAG: the round-42 device paste showed winex11.drv LOADED and
+      # IMMEDIATELY UNLOADED (null-driver fallback -> nodrv_CreateWindow) even with
+      # DISPLAY delivered. Either the X server app was not listening, or the rootfs
+      # lacks the x86_64 X11 client libs the driver's unix side dlopens. Settle it:
+      XLIBDIR=/data/data/com.termux/files/usr/glibc/usr/lib/x86_64-linux-gnu
+      for XL in libX11.so.6 libXext.so.6 libxcb.so.1; do
+        if [ -f "${'$'}XLIBDIR/${'$'}XL" ]; then
+          echo "[nxprobe] display| xlib ${'$'}XL PRESENT"
+        else
+          echo "[nxprobe] display| xlib ${'$'}XL MISSING - winex11.drv cannot load (re-import the updated full pack)"
+        fi
+      done
+      XDRV="${'$'}{1%/*}/../lib/wine/x86_64-unix/winex11.so"
+      if [ -f "${'$'}XDRV" ]; then
+        echo "[nxprobe] display| x86_64-unix/winex11.so PRESENT"
+      else
+        echo "[nxprobe] display| x86_64-unix/winex11.so MISSING at ${'$'}XDRV - the X11 driver has no unix side"
+      fi
+      XPART="${'$'}{DISPLAY##*:}"
+      XPART="${'$'}{XPART%%.*}"
+      case "${'$'}XPART" in ""|*[!0-9]*) XPART=0;; esac
+      XPORT=${'$'}((6000+XPART))
+      if exec 3<>"/dev/tcp/127.0.0.1/${'$'}XPORT" 2>/nexusrom/.xtcp.err; then
+        echo "[nxprobe] display| X port 127.0.0.1:${'$'}XPORT OPEN (an X server app is listening - good)"
+        exec 3<&-
+      else
+        echo "[nxprobe] display| X port 127.0.0.1:${'$'}XPORT NOT CONNECTABLE - START THE X SERVER APP (XServer XSDL) FIRST and keep it open; detail:"
+        dump /nexusrom/.xtcp.err
+      fi
+      rm -f /nexusrom/.xtcp.err
       ;;
   esac
   echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"

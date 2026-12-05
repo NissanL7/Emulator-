@@ -376,6 +376,39 @@ jobs:
             echo "::error::no wine ELF found in merged rootfs: $(find pack/rootfs -maxdepth 4 -name '*wine*' | head -8 | tr '\n' ' ' | cut -c1-240)"
           fi
 
+      - name: X11 client libs for winex11.drv (x86_64)
+        continue-on-error: true
+        run: |
+          # Round 43: with DISPLAY delivered (round-42 device proof), winex11.drv LOADED
+          # and IMMEDIATELY UNLOADED -> null-driver fallback -> GUI apps still exited
+          # nodrv_CreateWindow. The X11 driver's unix side needs the x86_64 X11 CLIENT
+          # libraries inside the rootfs; ship them from Ubuntu debs (X11 LGPL-2.1+).
+          # Idempotent if the Mobox rootfs already carries them.
+          sudo apt-get update -qq >/dev/null 2>&1 || true
+          mkdir -p x11libs/ext && cd x11libs
+          for P in libx11-6 libxext6 libxcb1 libxau6 libxdmcp6 libxrender1 libxrandr2 libxi6 libxinerama1 libxcursor1 libxfixes3 libxcomposite1 libxdamage1 libxxf86vm1; do
+            apt-get download "$P" >/dev/null 2>&1 || echo "::warning::apt download failed: $P"
+          done
+          for D in ./*.deb; do
+            [ -e "$D" ] || continue
+            dpkg -x "$D" ext || true
+          done
+          cd ..
+          mkdir -p pack/rootfs/usr/lib/x86_64-linux-gnu
+          if find x11libs/ext -name "libX11.so*" | grep -q .; then
+            cp -aL x11libs/ext/usr/lib/x86_64-linux-gnu/. pack/rootfs/usr/lib/x86_64-linux-gnu/ 2>/dev/null || true
+            echo "::notice::libX* files now in rootfs: $(find pack/rootfs/usr/lib/x86_64-linux-gnu -maxdepth 1 -name 'libX*' | wc -l)"
+          else
+            echo "::warning::no libX11 obtained from Ubuntu debs"
+          fi
+          # Gate (mirrors the kernel32 arch-DLL assert): winex11.drv CANNOT load without
+          # libX11 — its absence silently falls back to the null driver (nodrv_CreateWindow).
+          if [ ! -e pack/rootfs/usr/lib/x86_64-linux-gnu/libX11.so.6 ]; then
+            echo "::error::libX11.so.6 MISSING from rootfs/usr/lib/x86_64-linux-gnu — winex11.drv unloads and GUI apps die nodrv_CreateWindow"
+          else
+            echo "::notice::libX11.so.6 PRESENT (winex11.drv loadable)"
+          fi
+
       - name: Download our box64/proot and assemble full pack
         env:
           GH_TOKEN: ${{ github.token }}
@@ -459,8 +492,9 @@ jobs:
           on top of the starter pack's Box64 (MIT) + proot (GPL-2.0). Wine stays in its
           versioned directory (Mobox layout); Nexus detects it and strategy "direct"
           (box64 -> wine -> program) automatically.
-          Still needed for GUI apps: a display layer (Mobox uses Termux:X11-class solutions);
-          console programs run headless. Source links: repository README and docs/PC-RUNTIME.md.
+          GUI apps: set a display in the session console (Monitor icon) — XServer XSDL
+          (Play Store) = 127.0.0.1:0, opened before launching; the pack ships the x86_64
+          X11 client libs wine's winex11 driver needs. Source links: repository README and docs/PC-RUNTIME.md.
           MD
           (cd pack && zip -r ../NexusFullRuntimePack.zip .)
           # Same gate as the starter pack: zero symlink entries allowed.
