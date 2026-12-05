@@ -434,16 +434,27 @@ jobs:
             [ -e "$D" ] || continue
             dpkg -x "$D" xvnc-ext || true
           done
-          for B in Xvnc xkbcomp; do
-            SRC=$(find xvnc-ext -path "*/bin/$B" -type f | head -1)
-            if [ -n "$SRC" ]; then
-              mkdir -p pack/rootfs/usr/bin
-              cp "$SRC" pack/rootfs/usr/bin/$B
-              chmod +x pack/rootfs/usr/bin/$B
-            else
-              echo "::warning::$B not found in the Xvnc deb closure"
-            fi
-          done
+          # Debian/Ubuntu name the X server binary Xtigervnc — /usr/bin/Xvnc is only an
+          # update-alternatives symlink created by the maintainer scripts (which never
+          # run for dpkg -x). Install the real binary AS Xvnc — the probe execs
+          # /usr/bin/Xvnc under box64.
+          XSRC=$(find xvnc-ext -path "*/bin/Xtigervnc" -type f | head -1)
+          [ -n "$XSRC" ] || XSRC=$(find xvnc-ext -path "*/bin/Xvnc" -type f | head -1)
+          if [ -n "$XSRC" ]; then
+            mkdir -p pack/rootfs/usr/bin
+            cp "$XSRC" pack/rootfs/usr/bin/Xvnc
+            chmod +x pack/rootfs/usr/bin/Xvnc
+            echo "::notice::X server binary shipped: $XSRC -> usr/bin/Xvnc ($(file -b pack/rootfs/usr/bin/Xvnc | cut -c1-60))"
+          else
+            echo "::warning::no Xtigervnc/Xvnc binary in the deb closure"
+          fi
+          KBC=$(find xvnc-ext -path "*/bin/xkbcomp" -type f | head -1)
+          if [ -n "$KBC" ]; then
+            cp "$KBC" pack/rootfs/usr/bin/xkbcomp
+            chmod +x pack/rootfs/usr/bin/xkbcomp
+          else
+            echo "::warning::xkbcomp not found in the Xvnc deb closure"
+          fi
           # xkb keymap data (xkbcomp runs at X server startup; without it Xvnc dies)
           [ -d xvnc-ext/usr/share/X11/xkb ] && { mkdir -p pack/rootfs/usr/share/X11; cp -a xvnc-ext/usr/share/X11/xkb pack/rootfs/usr/share/X11/; } || true
           # X fonts: Xvnc needs the misc font path (the "fixed" font) to start
