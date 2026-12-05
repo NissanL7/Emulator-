@@ -93,7 +93,7 @@ class PcSessionLauncher(private val context: Context) {
             // "vnc" = the IN-APP display (round 44): the probe starts an Xvnc virtual
             // X server inside the session and our own VNC screen renders it — no
             // external app. NXVNC=1 is the probe's switch; DISPLAY :0 is the unix socket.
-            when (displayAddress(context)) {
+            extraEnv = when (displayAddress(context)) {
                 null -> emptyMap()
                 "vnc" -> mapOf("DISPLAY" to ":0", "NXVNC" to "1")
                 else -> mapOf("DISPLAY" to displayAddress(context)!!)
