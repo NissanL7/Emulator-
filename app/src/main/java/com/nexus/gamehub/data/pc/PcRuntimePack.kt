@@ -401,13 +401,14 @@ if [ -n "${'$'}3" ]; then
         rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
         BOX64_EMULATED_LIBS=libgnutls.so.30 "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
         XVNCWAIT=0
-        while [ "${'$'}XVNCWAIT" -lt 30 ]; do
+        while [ "${'$'}XVNCWAIT" -lt 60 ]; do
           [ -S /tmp/.X11-unix/X0 ] && break
           XVNCWAIT=${'$'}((XVNCWAIT+1))
           S0=${'$'}SECONDS
           while [ ${'$'}((SECONDS-S0)) -lt 1 ]; do :; done
         done
         if [ -S /tmp/.X11-unix/X0 ]; then
+          XVNCSTATE="socket-ok-after-${'$'}XVNCWAIT s"
           echo "[nxprobe] display| Xvnc socket OK after ${'$'}XVNCWAIT s - tap the display icon in the console top bar to open the screen"
           if exec 3<>"/dev/tcp/127.0.0.1/5900" 2>/nexusrom/.xtcp.err; then
             echo "[nxprobe] display| VNC port 5900 OPEN (the app's display screen can connect)"
@@ -417,9 +418,22 @@ if [ -n "${'$'}3" ]; then
             dump /nexusrom/.xtcp.err
           fi
         else
+          XVNCSTATE="socket-MISSING-after-${'$'}XVNCWAIT s"
           echo "[nxprobe] display| Xvnc socket MISSING after ${'$'}XVNCWAIT s - Xvnc died at startup or is still initializing; log follows (relocation/symbol errors = box64 wrapped-lib issue; missing binary/fonts/xkbcomp = re-import the updated full pack)"
           dump /nexusrom/.xvnc.log
         fi
+        # Round 54: long chain runs scroll the console and pastes lose the display
+        # section (r53 paste had no display| lines at all). Persist the verdict +
+        # the full Xvnc log to the roms dir — /nexusrom IS the app's roms/pc folder
+        # on the host, so nx-diag.txt survives next to the exe for any file manager.
+        {
+          echo "=== NexusGameHub display diagnostics (round 54) ==="
+          echo "DISPLAY=${'$'}DISPLAY NXVNC=${'$'}NXVNC"
+          echo "Xvnc state: ${'$'}XVNCSTATE"
+          echo "socket /tmp/.X11-unix/X0: $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT || echo MISSING)"
+          echo "--- Xvnc log ---"
+          cat /nexusrom/.xvnc.log 2>/dev/null || echo "(none)"
+        } > /nexusrom/nx-diag.txt 2>/dev/null
         rm -f /nexusrom/.xvnc.log /nexusrom/.xtcp.err
       else
         XLIBDIR=/data/data/com.termux/files/usr/glibc/usr/lib/x86_64-linux-gnu
@@ -540,6 +554,10 @@ if [ -n "${'$'}3" ]; then
   # matter how much dump precedes them (133259: they scrolled off above it).
   echo "[nxprobe] ===== KEY LINES (errors/failures extracted) ====="
   keys /nexusrom/.nxchain.out
+  # Round 54: re-stream the persisted display diagnostics right before the verdict —
+  # even a truncated paste that starts mid-chain then shows the Xvnc state + log.
+  echo "[nxprobe] diag| persisted display diagnostics follow:"
+  dump /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] ===== FINAL VERDICT: rc=${'$'}RC (126/127=exec-level, 1/133=guest exit, 139=segv, 143=killed; no rc here = still running) ====="
   echo "[nxprobe] ===== END OF PROBE — nothing below this line ====="
   rm -f /nexusrom/.nxchain.out

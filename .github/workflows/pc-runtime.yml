@@ -479,7 +479,7 @@ jobs:
           PKGS=$(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances tigervnc-standalone-server xfonts-base 2>/dev/null | grep "^\w" | sort -u)
           echo "::notice::Xvnc dependency closure: $(echo "$PKGS" | wc -l) packages"
           [ -n "$PKGS" ] || echo "::error::empty Xvnc dependency closure — apt-cache unavailable?"
-          for P in $PKGS; do
+          for P in $PKGS libudev1 libusb-1.0-0; do
             (cd xvnc-debs && apt-get download "$P" >/dev/null 2>&1) || true
           done
           echo "::notice::downloaded debs: $(ls xvnc-debs/*.deb 2>/dev/null | wc -l)"
@@ -527,7 +527,12 @@ jobs:
           while [ "$CHANGED" = 1 ] && [ "$ITERS" -lt 8 ]; do
             CHANGED=0
             ITERS=$((ITERS+1))
-            for ELF in pack/rootfs/usr/bin/Xvnc pack/rootfs/usr/bin/xkbcomp "$COPYDIR"/*.so*; do
+            # Round 53 device paste: wine's own unix-side drivers also need rootfs
+            # libs (wineusb.so -> libusb-1.0.so.0, winebus.so -> libudev.so.1 —
+            # "Error loading needed lib" spam; wine continues but noisy). Seed the
+            # fixpoint with wine's x86_64-unix .so NEEDEDs too — libudev1/libusb-1.0-0
+            # debs are force-added above so the find succeeds.
+            for ELF in pack/rootfs/usr/bin/Xvnc pack/rootfs/usr/bin/xkbcomp "$COPYDIR"/*.so* $(find pack/rootfs -path "*x86_64-unix/*.so" -type f 2>/dev/null | head -80); do
               [ -f "$ELF" ] || continue
               for LIB in $(readelf -d "$ELF" 2>/dev/null | grep -oP '(?<=Shared library: \[)[^]]+'); do
                 case "$LIB" in

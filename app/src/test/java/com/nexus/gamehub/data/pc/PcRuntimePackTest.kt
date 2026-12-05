@@ -683,13 +683,17 @@ class PcRuntimePackTest {
     }
 
     @Test
-    fun `xvnc gets a 30 second startup window`() {
+    fun `xvnc gets a 60 second startup window and persists its diagnostics`() {
         // Round-50 paste: Xvnc under box64 dynarec initializes slowly (fonts, modules,
         // wrapped-lib probing); the old 8s socket window expired before a healthy Xvnc
-        // could create /tmp/.X11-unix/X0, reading as a hard failure.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 30"))
+        // could create /tmp/.X11-unix/X0, reading as a hard failure. Round 53 paste:
+        // the console scrollback lost the whole display section — the verdict and the
+        // Xvnc log must also persist to nx-diag.txt in the roms dir and be re-streamed
+        // right before the FINAL VERDICT.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 60"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket OK after"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc socket MISSING after"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("nx-diag.txt"))
     }
 
     @Test
