@@ -65,6 +65,36 @@ jobs:
           ls -la box64
           file box64
 
+      - name: Cross-compile glibc-linked box64 0.3.x (the proot-rootfs shape)
+        run: |
+          # The pack runs box64 INSIDE the rootfs against the rootfs's own aarch64
+          # glibc (PT_INTERP /lib/ld-linux-aarch64.so.1 + RUNPATH $ORIGIN/../lib,
+          # patchelfed in the pack step) — the Mobox shape, device-proven with wine.
+          # The bionic build above cannot serve that (its earlier wine run failed
+          # "Global Symbol __libc_start_main not found"). Pin 0.3.x: ALL Mobox
+          # channels are v0.2.7-era builds whose wrapped-lib bridging predates the
+          # jammy symbols AND whose wrap-fallback never registers emulated-stub
+          # symbols for the MAIN ELF's PLT (r50/r51 device pastes: Xvnc died on
+          # gnutls_*/gcry_*/avc_*/sd_* "not found" in its own JUMP_SLOTs).
+          sudo apt-get update -qq >/dev/null 2>&1 || true
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu >/dev/null 2>&1 || true
+          (git clone --depth 1 --branch 0.3.4 https://github.com/ptitSeb/box64.git box64-glibc \
+            || { echo "::warning::tag 0.3.4 unavailable — using master"; git clone --depth 1 https://github.com/ptitSeb/box64.git box64-glibc; })
+          mkdir -p box64-glibc/build && cd box64-glibc/build
+          cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
+            -DARM_DYNAREC=ON 2>&1 | tee cmake-glibc.log || true
+          make -j$(nproc) 2>&1 | tee make-glibc.log || true
+          test -f box64 || { echo "::error::glibc box64 binary was not produced"; exit 1; }
+          file box64
+
+      - name: Upload glibc box64 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: box64-glibc-arm64
+          path: box64-glibc/build/box64
+
       - name: Upload box64 binary
         uses: actions/upload-artifact@v4
         with:
@@ -609,8 +639,19 @@ jobs:
           # bundle ships dated channels (opt/box: jan18 > nov10 > dec23); pick the
           # NEWEST glibc-linked candidate instead of blindly pinning the old one.
           command -v patchelf >/dev/null || { sudo apt-get update -qq >/dev/null 2>&1 || true; sudo apt-get install -y -qq patchelf >/dev/null 2>&1 || true; }
+          # PREFERENCE: our CI-built glibc box64 0.3.x first (r50/r51 device pastes:
+          # every Mobox channel is v0.2.7-era and fails Xvnc's own PLT for emulated
+          # stubs + gnutls/gcrypt wrapping), then Mobox's dated channels (jan18 >
+          # nov10 > dec23 > legacy glibc/bin). Each candidate is interp-verified:
+          # only glibc-linked builds (PT_INTERP *ld-linux*) qualify for the proot
+          # rootfs shape.
+          GLIBC_ART=$(find /tmp/dl/box64-glibc-arm64 -type f -name box64 2>/dev/null | head -1)
+          if [ -n "$GLIBC_ART" ]; then
+            VER_ART=$(strings "$GLIBC_ART" 2>/dev/null | grep -m1 -oE "Box64( with Dynarec)? v[0-9][0-9.]*" || echo "?")
+            echo "::notice::our CI-built glibc box64 present: $GLIBC_ART ($VER_ART, $(du -h "$GLIBC_ART" | cut -f1)) — preferred over the v0.2.7-era Mobox channels"
+          fi
           MOBOX_BOX64=""
-          for C in $(printf '%s\n' extracted/boxpkg-jan18/box64 extracted/boxpkg-nov10/box64 extracted/boxpkg-*/box64 extracted/*/glibc/bin/box64 2>/dev/null | awk '!seen[$0]++'); do
+          for C in $(printf '%s\n' "$GLIBC_ART" extracted/boxpkg-jan18/box64 extracted/boxpkg-nov10/box64 extracted/boxpkg-*/box64 extracted/*/glibc/bin/box64 2>/dev/null | awk '!seen[$0]++'); do
             [ -f "$C" ] || continue
             INTERP=$(patchelf --print-interpreter "$C" 2>/dev/null || echo none)
             BANNER=$(strings "$C" 2>/dev/null | grep -m1 -oE "Box64( with Dynarec)? v[0-9][0-9.]*" || echo "no-banner")
@@ -625,7 +666,7 @@ jobs:
           done
           [ -n "$MOBOX_BOX64" ] || echo "::warning::no glibc-linked box64 candidate — falling back to our mainline build"
           if [ -n "$MOBOX_BOX64" ]; then
-            echo "::notice::replacing box64 with Mobox-pinned build: $MOBOX_BOX64 ($(file -b "$MOBOX_BOX64" | cut -c1-60))"
+            echo "::notice::installing selected box64 into the pack: $MOBOX_BOX64 ($(file -b "$MOBOX_BOX64" | cut -c1-60))"
             cp -f "$MOBOX_BOX64" pack/bin/box64
             # Mobox parity: box64 lives INSIDE the glibc prefix. Installing it in the rootfs
             # means the mirror bind (rootfs -> Termux glibc path) serves it at exactly the

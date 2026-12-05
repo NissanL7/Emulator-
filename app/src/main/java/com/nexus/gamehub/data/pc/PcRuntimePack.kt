@@ -1005,6 +1005,28 @@ exec "${'$'}1" "${'$'}2"
                 val wineTmpHost = File(File(winePrefixDir).parentFile, "winetmp").apply { mkdirs() }
                 cmd.add("-b")
                 cmd.add("${wineTmpHost.absolutePath}:/data/data/com.termux/files/usr/tmp")
+                // ROUND-51: guest /tmp for the X server. Xvnc hardcodes its lock files
+                // (/tmp/.X0-lock, /tmp/.tX0-lock) and unix socket (/tmp/.X11-unix/X0).
+                // r51 device paste: "Fatal server error: Could not create lock file in
+                // /tmp/.tX0-lock" — stale locks from earlier crashed runs persist in the
+                // rootfs /tmp because the guest has NO working rm (every rm in the log
+                // dies: bionic binaries cannot exec under this proot), so bind the SAME
+                // short-path host dir over /tmp: fresh, writable, and the X0 unix socket
+                // keeps a short sun_path (…/winetmp/.X11-unix/X0, same r38 lesson).
+                // Because this dir persists across sessions, a SIGKILLed Xvnc would leave
+                // stale locks here too — clean them on the HOST side before every launch
+                // (host File.delete; the guest cannot do it).
+                runCatching {
+                    File(wineTmpHost, ".X11-unix").listFiles()?.forEach { f ->
+                        if (f.name.startsWith("X")) f.delete()
+                    }
+                    wineTmpHost.listFiles()?.forEach { f ->
+                        val n = f.name
+                        if (n.endsWith("-lock") && (n.startsWith(".X") || n.startsWith(".tX"))) f.delete()
+                    }
+                }
+                cmd.add("-b")
+                cmd.add("${wineTmpHost.absolutePath}:/tmp")
                 if (probeScript != null) {
                     // DIAGNOSTIC mode (chdir-ENOSYS bisect, screenshots 205859/214826): run
                     // the probe script as the proot INIT command under the ROOTFS'S OWN

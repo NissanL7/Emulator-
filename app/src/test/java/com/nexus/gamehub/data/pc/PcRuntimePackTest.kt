@@ -435,8 +435,10 @@ class PcRuntimePackTest {
             // Same binds, same flag set: NO identity binds, kill-on-exit.
             assertTrue(cmd.contains("--kill-on-exit"))
             assertEquals(1, cmd.count { it == "-R" })
-            // roms bind + rootfs->glibc bind + wineserver-tmp bind (+ /system on device)
-            assertEquals(3, cmd.count { it == "-b" })
+            // roms bind + rootfs->glibc bind + wineserver-tmp bind + /tmp bind (round 51:
+            // Xvnc's hardcoded lock/socket paths need a guaranteed-writable guest /tmp)
+            // (+ /system on device)
+            assertEquals(4, cmd.count { it == "-b" })
             // Round-31: the verbose trace flood is OFF even in probe mode (it buried
             // every probe line and the chain output — log 104730).
             assertNull(plan.environment["PROOT_VERBOSE"])
