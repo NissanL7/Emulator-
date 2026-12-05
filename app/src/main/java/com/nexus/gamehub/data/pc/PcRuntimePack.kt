@@ -1071,7 +1071,7 @@ exec "${'$'}1" "${'$'}2"
                         else -> "unknown PE machine — arch-specific DLL set requirement unresolved"
                     }
                 warnings += "pack-check: seccomp filtering ON (termux proot's designed voided-syscall path; NO_SECCOMP leaked ENOSYS into chdir on device), box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
-                warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
+                warnings += "note: display layers available — set one via the Monitor icon (in-app VNC screen; an external X server app is the fallback)"
                 LaunchPlan(cmd, env, "proot", warnings)
             }
             else -> {

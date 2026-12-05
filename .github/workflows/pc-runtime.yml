@@ -321,6 +321,12 @@ jobs:
             # ROUND-39: arch DLL-set honesty — a 32-bit exe in wow64 mode loads
             # kernel32 from i386-windows (device: c0000135 when absent), a 64-bit
             # exe from x86_64-windows (wineboot proves it loads). Assert both.
+            echo "=== box64 versions per Mobox channel (device runs the pinned one; X-lib symbol bridging depends on its age) ==="
+            for B in extracted/box86-box64-binaries-*/glibc/bin/box64 extracted/boxpkg-*/bin/box64 extracted/boxpkg-*/usr/bin/box64; do
+              [ -f "$B" ] || continue
+              VER=$(strings "$B" 2>/dev/null | grep -m1 -oE "Box64 with Dynarec v[0-9.]+ +built on [A-Za-z]+ [0-9]+ [0-9]+" || echo "version string not found")
+              echo "$B: $VER"
+            done
             echo "=== box64 glibc detection (app isGlibcLinked parity: PT_INTERP vs old 8KB grep) ==="
             for B in pack/bin/box64 pack/rootfs/bin/box64; do
               [ -f "$B" ] || continue
@@ -502,6 +508,28 @@ jobs:
             done
           done
           echo "::notice::Xvnc transitive closure: $ITERS sweeps, $(find "$COPYDIR" -maxdepth 1 -type f | wc -l) libs shipped"
+          # Round 48 (device log): Xvnc still died under the Mobox box64 v0.2.7 — its
+          # wrapped-libc/libgcrypt bridging predates symbols the JAMMY libs import:
+          # libselinux -> __fgets_unlocked_chk, libsystemd -> gcry_*/close_range
+          # ("Error relocating Plt symbols" at INIT, before any code runs). These two
+          # libs are peripheral for a headless VNC X server (journald logging, SELinux
+          # policy) — replace them with generated no-op stubs exporting the same
+          # symbols (return 0/NULL). Wine's stack is untouched (wine imports neither).
+          for PAIR in libsystemd.so.0 libselinux.so.1; do
+            REAL=$(find xvnc-ext -name "$PAIR" \( -type f -o -type l \) 2>/dev/null | head -1)
+            if [ -z "$REAL" ]; then echo "::warning::$PAIR not present to stub — leaving as-is"; continue; fi
+            SYMS=$(nm -D --defined-only "$REAL" 2>/dev/null | awk '$2=="T"||$2=="W"{print $3}' | grep -E "^[A-Za-z_][A-Za-z0-9_]*$" | sort -u)
+            if [ -z "$SYMS" ]; then echo "::warning::no exported symbols extracted from $REAL — leaving as-is"; continue; fi
+            {
+              echo "/* auto-generated no-op stub (round 48): symbol-compatible, returns 0/NULL */"
+              for SYM in $SYMS; do echo "long $SYM(void) { return 0; }"; done
+            } > /tmp/nxstub.c
+            if gcc -shared -fPIC -O0 -o "$COPYDIR/$PAIR" /tmp/nxstub.c -Wl,-soname,"$PAIR" 2>/dev/null; then
+              echo "::notice::STUB shipped: $PAIR ($(wc -l < /tmp/stubsyms.txt 2>/dev/null || echo '?') symbols -> $(du -h "$COPYDIR/$PAIR" | cut -f1), exports $(nm -D --defined-only "$COPYDIR/$PAIR" | grep -c ' T '))"
+            else
+              echo "::error::stub compile failed for $PAIR — real lib left in place (device will hit the relocation failure again)"
+            fi
+          done
           # Closure gate: every non-wrapped NEEDED of the shipped X server binaries
           # must resolve inside the rootfs, or Xvnc dies 'Error loading needed lib'.
           GATEFAIL=0
