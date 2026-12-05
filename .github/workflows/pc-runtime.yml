@@ -87,6 +87,10 @@ jobs:
             -DARM_DYNAREC=ON 2>&1 | tee cmake-glibc.log || true
           make -j$(nproc) 2>&1 | tee make-glibc.log || true
           test -f box64 || { echo "::error::glibc box64 binary was not produced"; exit 1; }
+          # Strip debug info: RelWithDebInfo carries ~60MB per copy, and the pack
+          # ships box64 TWICE (bin/ + rootfs/bin/) — strip keeps the download sane.
+          aarch64-linux-gnu-strip box64 || echo "::warning::strip failed — shipping unstripped"
+          ls -la box64
           file box64
 
       - name: Upload glibc box64 binary
