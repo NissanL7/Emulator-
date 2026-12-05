@@ -315,10 +315,26 @@ if [ -n "${'$'}3" ]; then
   # second during wineboot's wine.inf install (round 40). +loaddll keeps DLL-load
   # visibility; err:/fixme lines print regardless of WINEDEBUG.
   export WINEDEBUG=+loaddll
+  # Round 42: display layer. The round-41 paste PROVED the wow64 exe launch:
+  # limboinstaller.exe loaded native + kernel32/user32/shell32 and exited rc=2 on
+  # nodrv_CreateWindow - the only missing piece is DISPLAY. When the launcher
+  # configures one (XServer XSDL = 127.0.0.1:0, X over TCP port 6000) it arrives
+  # via the environment; surface it here and widen the probe cap so a GUI session
+  # has time to open its window (headless stays 120s).
+  CAP=60
+  case "${'$'}DISPLAY" in
+    "")
+      echo "[nxprobe] display| DISPLAY is UNSET - headless (a GUI app will fail nodrv_CreateWindow and exit)"
+      ;;
+    *)
+      CAP=300
+      echo "[nxprobe] display| DISPLAY=${'$'}DISPLAY - GUI windows open on the X server app (probe cap ${'$'}((CAP*2))s)"
+      ;;
+  esac
   echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
   "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &
   CHPID=${'$'}!
-  echo "[nxprobe] live chain output follows as [nxprobe] chain| lines (builtin 2s ticks, 120s cap):"
+  echo "[nxprobe] live chain output follows as [nxprobe] chain| lines (builtin 2s ticks, cap ${'$'}((CAP*2))s):"
   # liveness via the jobs builtin — kill -0 lies for zombies (bash may not have
   # reaped the child yet); jobs reaps + reports Running/Exit accurately.
   FD3=0
@@ -338,7 +354,7 @@ if [ -n "${'$'}3" ]; then
     if [ "${'$'}RUNNING" = 0 ]; then ALIVE=0; break; fi
     TICKS=${'$'}((TICKS+1))
     echo "[nxprobe] tick=${'$'}TICKS chain-alive pid=${'$'}CHPID"
-    [ "${'$'}TICKS" -ge 60 ] && break
+    [ "${'$'}TICKS" -ge "${'$'}CAP" ] && break
     S0=${'$'}SECONDS
     while [ ${'$'}((SECONDS-S0)) -lt 2 ]; do :; done
   done
@@ -353,7 +369,7 @@ if [ -n "${'$'}3" ]; then
       case "${'$'}JL" in *Running*) RUNNING=1;; esac
     done < /nexusrom/.nxjobs
     if [ "${'$'}RUNNING" = 1 ]; then
-      echo "[nxprobe] CHAIN-STILL-RUNNING after 120s — treat as HEADLESS LAUNCH SUCCESS (closing the session stops it; run non-probe mode for the real session)"
+      echo "[nxprobe] CHAIN-STILL-RUNNING after ${'$'}((CAP*2))s — treat as LAUNCH SUCCESS (the app keeps running; with DISPLAY set, open the X server app to see its window; closing the session stops it)"
       RC=0
     else
       wait "${'$'}CHPID"; RC=${'$'}?

@@ -494,6 +494,32 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `launch plan forwards DISPLAY via extraEnv`() {
+        val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
+        try {
+            val components = PcRuntimePack.Components("/pack/usr/bin/proot", null, "/usr/bin/wine", "/fs", "/fs/lib/ld-linux-aarch64.so.1", "proot")
+            val plan = PcRuntimePack.buildLaunchPlan(
+                components, exe.absolutePath, "/prefix",
+                extraEnv = mapOf("DISPLAY" to "127.0.0.1:0"),
+            )
+            assertEquals("127.0.0.1:0", plan.environment["DISPLAY"])
+        } finally {
+            exe.delete()
+        }
+    }
+
+    @Test
+    fun `probe exposes DISPLAY and widens the cap when a display is set`() {
+        // Round-41 device proof: the wow64 exe LOADED (native + kernel32/user32/shell32)
+        // and exited rc=2 on nodrv_CreateWindow — DISPLAY is the remaining knob, so the
+        // probe must surface it and give a GUI session a wider window (120s -> 600s).
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("DISPLAY"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CAP=60"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("CAP=300"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("[nxprobe] display|"))
+    }
+
+    @Test
     fun `scaffold dirs are ensured inside the rootfs so proot never builds glue`() {
         val exe = File.createTempFile("pkgexe", ".exe").apply { writeText("MZ") }
         val tmp = createTempDir()

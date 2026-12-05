@@ -15,9 +15,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +72,69 @@ fun PCConsoleScreen(
     var planSummary by remember { mutableStateOf("") }
     var exitCode by remember { mutableStateOf<Int?>(null) }
     var started by remember { mutableStateOf(false) }
+
+    // Display layer (round 42): where Windows GUI windows open. Headless = old behavior;
+    // otherwise an X11 address (XServer XSDL app = 127.0.0.1:0, X over TCP port 6000).
+    val context = LocalContext.current
+    var showDisplayPicker by remember { mutableStateOf(false) }
+    var displayAddress by remember { mutableStateOf(PcSessionLauncher.displayAddress(context) ?: "") }
+    if (showDisplayPicker) {
+        AlertDialog(
+            onDismissRequest = { showDisplayPicker = false },
+            title = { Text("Display") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Where Windows GUI windows open. Headless keeps the current behavior " +
+                            "(GUI apps exit with nodrv_CreateWindow).",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    listOf(
+                        "" to "Headless (no display)",
+                        "127.0.0.1:0" to "XServer XSDL — 127.0.0.1:0",
+                    ).forEach { (value, label) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            RadioButton(
+                                selected = displayAddress == value,
+                                onClick = { displayAddress = value },
+                            )
+                            Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    OutlinedTextField(
+                        value = displayAddress,
+                        onValueChange = { displayAddress = it },
+                        label = { Text("Custom DISPLAY (host:display)") },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "X over TCP: port = 6000 + display number (127.0.0.1:1 → port 6001). " +
+                            "Install and OPEN the X server app before launching.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    PcSessionLauncher.setDisplayAddress(context, displayAddress)
+                    Toast.makeText(
+                        context,
+                        "Display: " + displayAddress.trim().ifEmpty { "headless" },
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    showDisplayPicker = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisplayPicker = false }) { Text("Cancel") }
+            },
+        )
+    }
 
     fun launchNow(exePath: String) {
         consoleLines.clear()
@@ -130,11 +198,17 @@ fun PCConsoleScreen(
                     }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    // DISPLAY picker (round 42): pick where GUI windows open.
+                    IconButton(onClick = {
+                        displayAddress = PcSessionLauncher.displayAddress(context) ?: ""
+                        showDisplayPicker = true
+                    }) {
+                        Icon(Icons.Filled.Monitor, contentDescription = "Display")
+                    }
                     // COPY OUTPUT: puts the whole console (plan + live output + exit code)
                     // on the clipboard — full logs instead of screenshots for diagnosis.
                     if (consoleLines.isNotEmpty() || planSummary.isNotBlank()) {
                         val clipboard = LocalClipboardManager.current
-                        val context = LocalContext.current
                         IconButton(onClick = {
                             val text = buildString {
                                 if (planSummary.isNotBlank()) append(planSummary + "\n")

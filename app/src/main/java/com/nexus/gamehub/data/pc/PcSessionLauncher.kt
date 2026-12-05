@@ -85,6 +85,12 @@ class PcSessionLauncher(private val context: Context) {
             exePath = exePath,
             winePrefixDir = installer.prootTmpDir.absolutePath,
             probeScript = probeGuest,
+            // Display layer (round 42): the round-41 device paste PROVED the wow64 exe
+            // launch (limboinstaller.exe loaded native + kernel32/user32/shell32, then
+            // exited rc=2 on nodrv_CreateWindow) — the only missing piece is DISPLAY.
+            // When configured (e.g. the XServer XSDL app at 127.0.0.1:0 = X over TCP
+            // port 6000), the guest wine inherits DISPLAY and opens windows there.
+            extraEnv = displayAddress(context)?.let { mapOf("DISPLAY" to it) } ?: emptyMap(),
         )
     }
 
@@ -203,5 +209,19 @@ class PcSessionLauncher(private val context: Context) {
 
     companion object {
         const val MAX_CONSOLE_LINES = 800
+
+        /** Display-mode prefs: null/blank = headless (previous behavior); otherwise an
+         *  X11 display address passed to the guest verbatim. XServer XSDL = 127.0.0.1:0 —
+         *  X over TCP on port 6000 (4713 is XSDL's PulseAudio port, NOT the X port). */
+        private const val DISPLAY_PREFS = "pc_display"
+
+        fun displayAddress(context: Context): String? =
+            context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE)
+                .getString("address", null)?.trim()?.takeIf { it.isNotEmpty() }
+
+        fun setDisplayAddress(context: Context, value: String?) {
+            context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE)
+                .edit().putString("address", value?.trim()?.takeIf { it.isNotEmpty() }).apply()
+        }
     }
 }
