@@ -246,7 +246,9 @@ class PcRuntimePackTest {
             assertFalse("no loader-first chain", plan.command.contains("--library-path"))
             assertFalse("no loader arg", plan.command.contains("/lib/ld-linux-aarch64.so.1"))
             assertTrue("no -b may appear after the command starts", plan.command.drop(box64Idx).none { it == "-b" })
-            assertEquals("1", plan.environment["PROOT_NO_SECCOMP"])
+            // Round-32: PROOT_NO_SECCOMP must stay UNSET — without seccomp, proot's
+            // voided syscalls (chdir!) leak kernel -ENOSYS on this device (log 111357).
+            assertNull(plan.environment["PROOT_NO_SECCOMP"])
             // Verbose was stripped once the exec chain was device-proven.
             assertEquals(null, plan.environment["PROOT_VERBOSE"])
             // Wine-env stage (Mobox-exact): guest PATH finds toybox via the /system bind

@@ -613,13 +613,20 @@ exec "${'$'}1" "${'$'}2"
                 // temporary directory: Permission denied"). Dedicated host dir (proot-only;
                 // the wine prefix lives inside the rootfs).
                 env["PROOT_TMP_DIR"] = winePrefixDir
-                // Seccomp-based syscall filtering can miss the FIRST execve's entry-stop on
-                // some modern Android kernels: that first exec then runs RAW against the real
-                // Android filesystem and every guest-only path fails with ENOENT (observed on
-                // an API 36 device: `execve("/lib/ld-linux-aarch64.so.1"): No such file or
-                // directory` while the file is proven present in the rootfs). proot's own
-                // escape hatch restores classic, reliable PTRACE_SYSCALL tracing.
-                env["PROOT_NO_SECCOMP"] = "1"
+                // ROUND-32 ROOT CAUSE (device log 111357): without seccomp filtering,
+                // proot's VOIDED syscalls (chdir/fchdir/getcwd are fully emulated in
+                // enter.c and voided to the SYSCALL_AVOIDER) leak the kernel's -ENOSYS
+                // for the avoider number into the tracee — the exit-stage re-poke never
+                // lands on this kernel. Device-proven twice: round 25 (ggavk proot) and
+                // round 31 (termux proot) BOTH showed chdir -> "Function not
+                // implemented" (bash battery + wine's fatal "cannot use directory
+                // /wineprefix : Function not implemented") — the common factor was
+                // PROOT_NO_SECCOMP=1, a round-24 legacy of the OLD ggavk proot. Termux
+                // proot is ENGINEERED for Android WITH its seccomp filter (it handles
+                // voided syscalls and sandbox TRAP quirks; proot-distro runs with it on
+                // Android 15/16 daily). Run the designed path; the probe battery will
+                // show if the old first-execve entry-stop issue ever reappears.
+                // (PROOT_NO_SECCOMP=1 intentionally NOT set.)
                 // The prefix is bound INTO the guest; wine sees guest paths only.
                 // The wine prefix lives INSIDE the rootfs (Mobox-exact: their prefix is a
                 // plain directory in the glibc tree). Device-proven: a host bind for the
@@ -829,7 +836,7 @@ exec "${'$'}1" "${'$'}2"
                 warnings += "pack-check: proot loader=" +
                     (if (loaderFile != null && loaderFile.isFile) "present (${loaderFile.canonicalPath})" else "MISSING — guest exec cannot work without it; re-import the pack")
                 warnings += "pack-check: proot=${probe(components.prootPath)} wine=${probe(components.winePath)}"
-                warnings += "pack-check: PROOT_NO_SECCOMP=1, box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
+                warnings += "pack-check: seccomp filtering ON (termux proot's designed voided-syscall path; NO_SECCOMP leaked ENOSYS into chdir on device), box64 execed via real host path, interp root-mapped (proot-distro shape), no host LD_LIBRARY_PATH"
                 warnings += "note: GUI programs need a display layer (Termux:X11-class) — console output only for now"
                 LaunchPlan(cmd, env, "proot", warnings)
             }
