@@ -1,0 +1,337 @@
+=== downloaded ===
+total 207840
+drwxr-xr-x  2 runner runner     4096 Dec  5 17:05 .
+drwxr-xr-x 12 runner runner     4096 Dec  5 17:06 ..
+-rw-r--r--  1 runner runner 44921700 Dec  5 17:05 box86-box64-binaries-52465323.tar.xz
+-rw-r--r--  1 runner runner 21541060 Dec  5 17:05 dxvk.tar.xz
+-rw-r--r--  1 runner runner 56383776 Dec  5 17:05 glibc-prefix.tar.xz
+-rw-r--r--  1 runner runner 12552020 Dec  5 17:05 scripts.tar.xz
+-rw-r--r--  1 runner runner 63769784 Dec  5 17:05 wine-9.3-vanilla-wow64.tar.xz
+-rw-r--r--  1 runner runner 13637132 Dec  5 17:05 wined3d.tar.xz
+=== extracted top (depth 3) ===
+extracted
+extracted/wined3d
+extracted/wined3d/glibc
+extracted/wined3d/glibc/opt
+extracted/box86-box64-binaries-52465323
+extracted/box86-box64-binaries-52465323/glibc
+extracted/box86-box64-binaries-52465323/glibc/opt
+extracted/box86-box64-binaries-52465323/glibc/lib32
+extracted/box86-box64-binaries-52465323/glibc/bin
+extracted/box86-box64-binaries-52465323/glibc/etc
+extracted/box86-box64-binaries-52465323/glibc/lib
+extracted/boxpkg-jan18
+extracted/boxpkg-jan18/box86
+extracted/boxpkg-jan18/box64
+extracted/glibc-prefix
+extracted/glibc-prefix/glibc
+extracted/glibc-prefix/glibc/var
+extracted/glibc-prefix/glibc/.PKGINFO
+extracted/glibc-prefix/glibc/bin
+extracted/glibc-prefix/glibc/etc
+extracted/glibc-prefix/glibc/include
+extracted/glibc-prefix/glibc/share
+extracted/glibc-prefix/glibc/.BUILDINFO
+extracted/glibc-prefix/glibc/libexec
+extracted/glibc-prefix/glibc/lib
+extracted/glibc-prefix/glibc/.MTREE
+extracted/dxvk
+extracted/dxvk/glibc
+extracted/dxvk/glibc/opt
+extracted/boxpkg-dec23
+extracted/boxpkg-dec23/box86
+extracted/boxpkg-dec23/box64
+extracted/boxpkg-nov10
+extracted/boxpkg-nov10/box86
+extracted/boxpkg-nov10/box64
+extracted/scripts
+extracted/scripts/glibc
+extracted/scripts/glibc/opt
+extracted/scripts/glibc/bin
+extracted/scripts/glibc/etc
+extracted/scripts/glibc/share
+extracted/wine-9.3-vanilla-wow64
+extracted/wine-9.3-vanilla-wow64/glibc
+extracted/wine-9.3-vanilla-wow64/glibc/wine-9.3-vanilla-wow64
+=== rootfs top (depth 3) ===
+pack/rootfs
+pack/rootfs/opt
+pack/rootfs/opt/box
+pack/rootfs/opt/box/nov10.tar.xz
+pack/rootfs/opt/box/jan18.tar.xz
+pack/rootfs/opt/box/dec23.tar.xz
+pack/rootfs/opt/apps
+pack/rootfs/opt/apps/pgup-f6-pgdn-f7.exe
+pack/rootfs/opt/apps/7z.exe
+pack/rootfs/opt/apps/paint.exe
+pack/rootfs/opt/apps/TrueTransparency
+pack/rootfs/opt/apps/tfm.exe
+pack/rootfs/opt/apps/f5taskmgr.exe
+pack/rootfs/opt/apps/servman.exe
+pack/rootfs/opt/default-conf
+pack/rootfs/opt/default-conf/last-resolution.conf
+pack/rootfs/opt/default-conf/conf
+pack/rootfs/opt/default-conf/dxvk.conf
+pack/rootfs/opt/default-conf/locale.conf
+pack/rootfs/opt/termux-style
+pack/rootfs/opt/termux-style/termux-style
+pack/rootfs/opt/termux-style/mobox
+pack/rootfs/opt/termux-style/default
+pack/rootfs/opt/libs
+pack/rootfs/opt/libs/d3d
+pack/rootfs/opt/scripts
+pack/rootfs/opt/scripts/dialog.rc
+pack/rootfs/opt/scripts/system-settings
+pack/rootfs/opt/scripts/dynarec2-settings
+pack/rootfs/opt/scripts/dxvk-settings
+pack/rootfs/opt/scripts/settings
+pack/rootfs/opt/scripts/dynarec-settings
+pack/rootfs/opt/scripts/termux-adj
+pack/rootfs/opt/scripts/restore-menu
+pack/rootfs/opt/scripts/root-settings
+pack/rootfs/opt/scripts/mobox_menu
+pack/rootfs/opt/scripts/start-tfm
+pack/rootfs/opt/scripts/dialogs
+pack/rootfs/opt/scripts/prefix-settings
+pack/rootfs/opt/scripts/virgl-settings
+pack/rootfs/opt/scripts/configs
+pack/rootfs/opt/scripts/mobox
+pack/rootfs/opt/scripts/compatibility-settings
+pack/rootfs/opt/scripts/close-apps
+pack/rootfs/opt/prefix
+pack/rootfs/opt/prefix/drive_c.7z
+pack/rootfs/opt/prefix/shutdown.bat
+pack/rootfs/opt/prefix/start
+pack/rootfs/opt/prefix/system.reg
+pack/rootfs/opt/prefix/mediafoundation
+pack/rootfs/opt/prefix/registry
+pack/rootfs/opt/prefix/reboot.bat
+pack/rootfs/opt/prefix/d3d
+pack/rootfs/opt/prefix/icons
+pack/rootfs/opt/prefix/fix-services.reg
+pack/rootfs/opt/prefix/mesa
+pack/rootfs/opt/prefix/marlett.ttf
+pack/rootfs/opt/prefix/mono-gecko.bat
+pack/rootfs/opt/prefix/fix-fonts.tar.xz
+pack/rootfs/opt/prefix/user.reg
+pack/rootfs/opt/virgl
+pack/rootfs/opt/virgl/virgl33.conf
+pack/rootfs/opt/virgl/virgl21nodxtn.conf
+pack/rootfs/opt/virgl/libvirgl_test_server.so
+pack/rootfs/opt/virgl/virgl21.conf
+pack/rootfs/opt/virgl/virgl33nodxtn.conf
+pack/rootfs/var
+pack/rootfs/var/krb5kdc
+pack/rootfs/var/krb5kdc/kdc.conf
+pack/rootfs/var/lib
+pack/rootfs/var/lib/dbus
+pack/rootfs/var/db
+pack/rootfs/var/db/Makefile
+pack/rootfs/.PKGINFO
+pack/rootfs/lib32
+pack/rootfs/lib32/i386-linux-gnu
+pack/rootfs/lib32/i386-linux-gnu/libpng12.so.0
+pack/rootfs/lib32/i386-linux-gnu/libstdc++.so.5
+pack/rootfs/lib32/i386-linux-gnu/libstdc++.so.6
+pack/rootfs/lib32/i386-linux-gnu/libgcc_s.so.1
+pack/rootfs/lib32/i386-linux-gnu/libunwind.so.8
+pack/rootfs/bin
+pack/rootfs/bin/resize2fs
+pack/rootfs/bin/reset
+pack/rootfs/bin/libpng-config
+pack/rootfs/bin/pcre2test
+pack/rootfs/bin/vbltest
+pack/rootfs/bin/gencat
+pack/rootfs/bin/amdgpu_stress
+pack/rootfs/bin/gss-client
+pack/rootfs/bin/sndfile-metadata-get
+pack/rootfs/bin/gpgrt-config
+pack/rootfs/bin/attr
+pack/rootfs/bin/dbus-update-activation-environment
+pack/rootfs/bin/sndfile-convert
+pack/rootfs/bin/libpng16-config
+pack/rootfs/bin/dbus-uuidgen
+pack/rootfs/bin/mk_cmds
+pack/rootfs/bin/mke2fs
+pack/rootfs/bin/sh
+=== wine search ===
+pack/rootfs/opt/default-conf/conf/winedevice_startup.conf
+pack/rootfs/opt/default-conf/conf/wine_path.conf
+pack/rootfs/opt/default-conf/conf/wineesync.conf
+pack/rootfs/opt/libs/d3d/wined3d-4.13.7z
+pack/rootfs/opt/libs/d3d/wined3d-8.0.2.7z
+pack/rootfs/opt/libs/d3d/wined3d-7.21.7z
+pack/rootfs/opt/libs/d3d/wined3d-7.8.7z
+pack/rootfs/opt/libs/d3d/wined3d-8.20.7z
+pack/rootfs/opt/libs/d3d/wined3d-7.2.7z
+pack/rootfs/opt/prefix/start/Install/1.d3d is not installed/wined3d-7.21.lnk
+pack/rootfs/opt/prefix/start/Install/1.d3d is not installed/wined3d-4.13.lnk
+pack/rootfs/opt/prefix/start/Install/1.d3d is not installed/wined3d-7.8.lnk
+pack/rootfs/opt/prefix/start/Install/1.d3d is not installed/wined3d-7.2.lnk
+pack/rootfs/opt/prefix/start/Install/1.d3d is not installed/wined3d-8.20.lnk
+pack/rootfs/opt/prefix/start/Install/1.d3d is not installed/wined3d-8.0.2.lnk
+pack/rootfs/opt/prefix/start/Apps/winecfg.lnk
+pack/rootfs/opt/prefix/d3d/wined3d-8.20.bat
+pack/rootfs/opt/prefix/d3d/wined3d-8.0.2.bat
+pack/rootfs/opt/prefix/d3d/wined3d-7.8.bat
+pack/rootfs/opt/prefix/d3d/wined3d-4.13.bat
+pack/rootfs/opt/prefix/d3d/wined3d-7.21.bat
+pack/rootfs/opt/prefix/d3d/wined3d-7.2.bat
+pack/rootfs/wine-9.3-vanilla-wow64
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winepath
+pack/rootfs/wine-9.3-vanilla-wow64/bin/wine-preloader
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winemine
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winedbg
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winecfg
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winefile
+pack/rootfs/wine-9.3-vanilla-wow64/bin/wine
+pack/rootfs/wine-9.3-vanilla-wow64/bin/wineboot
+pack/rootfs/wine-9.3-vanilla-wow64/bin/wineconsole
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winemaker
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winebuild
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winedump
+pack/rootfs/wine-9.3-vanilla-wow64/bin/wineserver
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winegcc
+pack/rootfs/wine-9.3-vanilla-wow64/bin/winecpp
+pack/rootfs/wine-9.3-vanilla-wow64/bin/wineg++
+pack/rootfs/wine-9.3-vanilla-wow64/share/wine
+=== glibc loader + libc locations (must be regular ELF files, not symlinks/text) ===
+-rwx------ 1 runner runner  241064 Mar  3  2024 pack/rootfs/lib/ld-linux-aarch64.so.1
+-rwx------ 1 runner runner 2292280 Mar  3  2024 pack/rootfs/lib/libc.so.6
+pack/rootfs/lib/ld-linux-aarch64.so.1: ELF 64-bit LSB shared object, ARM aarch64, version 1 (SYSV), static-pie linked, BuildID[sha1]=602104e987b54096dff4d627e6bcad333eea8888, with debug_info, not stripped
+=== glibc loader + libc locations ===
+pack/rootfs/lib/ld-linux-aarch64.so.1
+pack/rootfs/lib/libc.so.6
+=== rootfs lib dirs ===
+pack/rootfs/lib32/i386-linux-gnu
+pack/rootfs/lib/x86_64-linux-gnu
+pack/rootfs/lib
+pack/rootfs/lib/pkgconfig
+pack/rootfs/lib/x86_64-linux-gnu
+pack/rootfs/lib/python3.11
+pack/rootfs/lib/ossl-modules
+pack/rootfs/lib/systemd
+pack/rootfs/lib/dbus-1.0
+pack/rootfs/lib/engines-3
+pack/rootfs/lib/icu
+pack/rootfs/lib/security
+pack/rootfs/lib/e2fsprogs
+pack/rootfs/lib/terminfo
+pack/rootfs/lib/cmake
+pack/rootfs/lib/getconf
+pack/rootfs/lib/audit
+=== scripts package ===
+pack/rootfs/opt
+pack/rootfs/opt/box
+pack/rootfs/opt/apps
+pack/rootfs/opt/apps/TrueTransparency
+pack/rootfs/opt/apps/TrueTransparency/skin
+pack/rootfs/opt/apps/TrueTransparency/lang
+pack/rootfs/opt/default-conf
+pack/rootfs/opt/default-conf/conf
+pack/rootfs/opt/default-conf/conf/dynarec
+pack/rootfs/opt/termux-style
+pack/rootfs/opt/termux-style/mobox
+pack/rootfs/opt/termux-style/default
+pack/rootfs/opt/libs
+pack/rootfs/opt/libs/d3d
+pack/rootfs/opt/scripts
+pack/rootfs/opt/prefix
+pack/rootfs/opt/prefix/start
+pack/rootfs/opt/prefix/start/Install
+pack/rootfs/opt/prefix/start/Apps
+pack/rootfs/opt/prefix/start/Registry
+=== mobox launcher invocation ===
+pack/rootfs/opt/scripts/dialog.rc
+pack/rootfs/opt/scripts/system-settings
+pack/rootfs/opt/scripts/dynarec2-settings
+pack/rootfs/opt/scripts/dxvk-settings
+pack/rootfs/opt/scripts/settings
+pack/rootfs/opt/scripts/dynarec-settings
+pack/rootfs/opt/scripts/termux-adj
+pack/rootfs/opt/scripts/restore-menu
+pack/rootfs/opt/scripts/root-settings
+pack/rootfs/opt/scripts/mobox_menu
+pack/rootfs/opt/scripts/start-tfm
+pack/rootfs/opt/scripts/dialogs
+pack/rootfs/opt/scripts/prefix-settings
+pack/rootfs/opt/scripts/virgl-settings
+pack/rootfs/opt/scripts/configs
+pack/rootfs/opt/scripts/mobox
+pack/rootfs/opt/scripts/compatibility-settings
+pack/rootfs/opt/scripts/close-apps
+=== mobox launcher lines 1-60 ===
+#!/bin/bash
+
+. $PREFIX/glibc/opt/package-manager/token
+function wget-git-q {
+	wget -q --retry-connrefused --tries=0 --header "PRIVATE-TOKEN: $PRIVATE_TOKEN" "https://gitlab.com/api/v4/projects/$PROJECT_ID/repository/files/$1/raw?ref=main" -O $2
+	return $?
+}
+mv $PREFIX/glibc/opt/package-manager/package-manager $PREFIX/glibc/opt/package-manager/package-manager-bak 
+wget-git-q "package-manager" "$PREFIX/glibc/opt/package-manager/package-manager"
+if [ "$?" = "0" ]; then
+	rm $PREFIX/glibc/opt/package-manager/package-manager-bak
+	. $PREFIX/glibc/opt/package-manager/package-manager
+	sync-all
+	sleep 2
+else
+	mv $PREFIX/glibc/opt/package-manager/package-manager-bak $PREFIX/glibc/opt/package-manager/package-manager
+	echo "Couldn't check for updates"
+	sleep 1
+	. $PREFIX/glibc/opt/package-manager/package-manager
+fi
+
+. $PREFIX/glibc/opt/scripts/mobox_menu=== box86-box64-binaries tree ===
+extracted/box86-box64-binaries-52465323
+extracted/box86-box64-binaries-52465323/glibc
+extracted/box86-box64-binaries-52465323/glibc/opt
+extracted/box86-box64-binaries-52465323/glibc/opt/box
+extracted/box86-box64-binaries-52465323/glibc/opt/box/nov10.tar.xz
+extracted/box86-box64-binaries-52465323/glibc/opt/box/jan18.tar.xz
+extracted/box86-box64-binaries-52465323/glibc/opt/box/dec23.tar.xz
+extracted/box86-box64-binaries-52465323/glibc/lib32
+extracted/box86-box64-binaries-52465323/glibc/lib32/i386-linux-gnu
+extracted/box86-box64-binaries-52465323/glibc/lib32/i386-linux-gnu/libpng12.so.0
+extracted/box86-box64-binaries-52465323/glibc/lib32/i386-linux-gnu/libstdc++.so.5
+extracted/box86-box64-binaries-52465323/glibc/lib32/i386-linux-gnu/libstdc++.so.6
+extracted/box86-box64-binaries-52465323/glibc/lib32/i386-linux-gnu/libgcc_s.so.1
+extracted/box86-box64-binaries-52465323/glibc/lib32/i386-linux-gnu/libunwind.so.8
+extracted/box86-box64-binaries-52465323/glibc/bin
+extracted/box86-box64-binaries-52465323/glibc/bin/box86
+extracted/box86-box64-binaries-52465323/glibc/bin/box64
+extracted/box86-box64-binaries-52465323/glibc/etc
+extracted/box86-box64-binaries-52465323/glibc/etc/binfmt.d
+extracted/box86-box64-binaries-52465323/glibc/etc/binfmt.d/box64.conf
+extracted/box86-box64-binaries-52465323/glibc/etc/binfmt.d/box86.conf
+extracted/box86-box64-binaries-52465323/glibc/lib
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libpng12.so.0
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libstdc++.so.5
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libcrypto.so.1.1
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libstdc++.so.6
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libgcc_s.so.1
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libunwind.so.8
+extracted/box86-box64-binaries-52465323/glibc/lib/x86_64-linux-gnu/libssl.so.1.1
+=== inner box bundles (opt/box) ===
+extracted/boxpkg-dec23
+extracted/boxpkg-dec23/box86
+extracted/boxpkg-dec23/box64
+extracted/boxpkg-jan18
+extracted/boxpkg-jan18/box86
+extracted/boxpkg-jan18/box64
+extracted/boxpkg-nov10
+extracted/boxpkg-nov10/box86
+extracted/boxpkg-nov10/box64
+=== x86_64 libc versions ===
+=== x86_64 libs search (extracted + rootfs) ===
+pack/rootfs/lib/libc.so.6
+pack/rootfs/lib/libm.so.6
+pack/rootfs/lib/libc.so.6
+wine
+=== box64 glibc detection (app isGlibcLinked parity: PT_INTERP vs old 8KB grep) ===
+pack/rootfs/bin/box64: PT_INTERP=/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1 8KB-ld-linux-hits=1
+DLL count in x86_64-windows: 958
+::notice::x86_64-windows OK (958 files, kernel32.dll present)
+DLL count in i386-windows: 953
+::notice::i386-windows OK (953 files, kernel32.dll present)
