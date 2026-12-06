@@ -292,7 +292,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 68 (desktop explorer opens Z:\\nexusrom via the Windows path + desktop liveness hints; if this line is absent the installed APK predates round 68)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 71 (RFB PointerEvent fixed to the spec's 6 bytes — THE mouse root cause; + app-menu run channel /nexusrom/.nxrun; desktop explorer opens Z:\\nexusrom via the Windows path)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -630,6 +630,20 @@ if [ -n "${'$'}3" ]; then
             case "${'$'}JL" in *" ${'$'}CHPID "*Running*) RUNNING=1;; esac
           done < /nexusrom/.nxjobs
           if [ "${'$'}RUNNING" = 0 ]; then ALIVE=0; break; fi
+          # Round 71 (the Winlator-style app menu): the app drops a program name
+          # into /nexusrom/.nxrun (roms/pc on the host — e.g. "taskmgr"); the
+          # stay-open loop launches it inside the SAME desktop session — one X
+          # server, one prefix, no second session (the r67 guard stays intact).
+          if [ -f /nexusrom/.nxrun ]; then
+            NXRUNPROG=""
+            IFS= read -r NXRUNPROG < /nexusrom/.nxrun 2>/dev/null || NXRUNPROG=""
+            rm -f /nexusrom/.nxrun
+            if [ -n "${'$'}NXRUNPROG" ]; then
+              echo "[nxprobe] run| app menu requested: ${'$'}NXRUNPROG"
+              "${'$'}3" "${'$'}1" "${'$'}NXRUNPROG" >>/nexusrom/.nxchain.out 2>&1 &
+              echo "[nxprobe] run| launched pid=${'$'}! — output joins the chain log as [nxprobe] chain| lines"
+            fi
+          fi
           TICKS2=${'$'}((TICKS2+1))
           if [ ${'$'}((TICKS2 % 30)) = 0 ]; then echo "[nxprobe] tick=${'$'}((TICKS2/30))min chain-alive pid=${'$'}CHPID — display session stays open (extended cap ${'$'}((CAPWAIT*2/60)) min)"; fi
           [ "${'$'}TICKS2" -ge "${'$'}CAPWAIT" ] && break

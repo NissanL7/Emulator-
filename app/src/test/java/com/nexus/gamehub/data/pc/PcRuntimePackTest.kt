@@ -622,17 +622,18 @@ class PcRuntimePackTest {
         // (exe + Xvnc + VNC client all work) but taps missed — the r44 handler mapped
         // screen->guest linearly while the overlay letterboxes (ContentScale.Fit), so
         // on the 19.5:9 screen every click landed tens of pixels off the real guest
-        // position. The pointer message itself must stay a 10-byte RFB PointerEvent.
+        // position. Round 70 THE ROOT CAUSE of "the mouse is not moving": the message
+        // is a **6-byte** RFB PointerEvent (RFC 6143 §5.2.6) — the r63-era 10-byte
+        // framing desynced the client->server channel and the X pointer never moved.
         val pressed = PcVncClient.pointerEventBytes(1023, 575, true)
-        assertEquals(10, pressed.size)
+        assertEquals(6, pressed.size)
         assertEquals(5, pressed[0].toInt()) // PointerEvent type
         assertEquals(1, pressed[1].toInt()) // button-mask: left button
         assertEquals(1023, ((pressed[2].toInt() and 0xFF) shl 8) or (pressed[3].toInt() and 0xFF))
         assertEquals(575, ((pressed[4].toInt() and 0xFF) shl 8) or (pressed[5].toInt() and 0xFF))
-        assertEquals(1, pressed[9].toInt())
         val released = PcVncClient.pointerEventBytes(100, 200, false)
+        assertEquals(6, released.size)
         assertEquals(0, released[1].toInt())
-        assertEquals(0, released[9].toInt())
         // 100,200 splits across the U16 x/y hi-lo bytes correctly:
         assertEquals(100, ((released[2].toInt() and 0xFF) shl 8) or (released[3].toInt() and 0xFF))
         assertEquals(200, ((released[4].toInt() and 0xFF) shl 8) or (released[5].toInt() and 0xFF))
@@ -737,7 +738,12 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 68"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 71"))
+        // Round 71: the app menu can launch programs INSIDE the running desktop
+        // (Task Manager / Active Windows) via the .nxrun command file that the
+        // stay-open loop polls every tick.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("/nexusrom/.nxrun"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("app menu requested"))
         // Round 66 WINDOWS DESKTOP MODE: NXDESKTOP=1 makes the chain run the desktop
         // shell (explorer /desktop) instead of the exe — a persistent desktop the
         // user drives from inside Windows. r68: the explorer window opens the roms

@@ -1,12 +1,16 @@
 package com.nexus.gamehub.ui.pc
 
+import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.StatFs
 import android.provider.OpenableColumns
+import android.util.Rational
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,16 +40,24 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +66,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +87,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -84,6 +98,9 @@ import com.nexus.gamehub.data.pc.PcVncClient
 import com.nexus.gamehub.data.pc.PcVncKeysyms
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -238,6 +255,13 @@ fun PCDesktopScreen(
     var showKeyboard by remember { mutableStateOf(false) }
     var imeText by remember { mutableStateOf("") }
 
+    // Round 71 — the Winlator-style side menu features.
+    var showInputControls by remember { mutableStateOf(false) }
+    var showTouchpadHelp by remember { mutableStateOf(false) }
+    var magnify by remember { mutableStateOf(1f) }      // Magnifier: 1x -> 2x -> 3x
+    var screenEffect by remember { mutableStateOf(false) } // scanlines overlay
+    var fullscreen by remember { mutableStateOf(false) }   // hide overlays + system bars
+
     // ---- panels ----
     var toolbarOpen by remember { mutableStateOf(true) }
     var showLogs by remember { mutableStateOf(false) }
@@ -348,6 +372,27 @@ fun PCDesktopScreen(
         exitCode = null
     }
 
+    /**
+     * Round 71: launch a program INSIDE the running Windows session from the app
+     * menu (Winlator's Task Manager / Active Windows entries). The probe's
+     * stay-open loop polls /nexusrom/.nxrun (= roms/pc/.nxrun on the host) every
+     * 2 s and runs the program through the same box64+wine chain — one X server,
+     * one prefix, no second session (the r67 guard stays intact).
+     */
+    fun runInWindows(prog: String) {
+        if (session == null || exitCode != null) {
+            Toast.makeText(context, "The PC is not running", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                File(context.filesDir, "roms/pc").apply { mkdirs() }
+                    .resolve(".nxrun").writeText(prog + "\n")
+            }
+        }
+        Toast.makeText(context, "$prog — launching inside Windows (output joins the chain log)", Toast.LENGTH_SHORT).show()
+    }
+
     // Attach to a live PC (e.g. started earlier and left running) or boot one.
     LaunchedEffect(Unit) {
         val live = container.pcSessionLauncher.activeSession
@@ -438,6 +483,27 @@ fun PCDesktopScreen(
 
     DisposableEffect(Unit) {
         onDispose { vncClient?.stop() }
+    }
+
+    // Round 71: Toggle Fullscreen — immersive mode hides the system bars (and the
+    // app's own overlays are hidden by the fullscreen flag).
+    val composeView = LocalView.current
+    LaunchedEffect(fullscreen) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, composeView)
+        if (fullscreen) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val window = (context as? Activity)?.window ?: return@onDispose
+            runCatching { WindowCompat.getInsetsController(window, composeView).show(WindowInsetsCompat.Type.systemBars()) }
+        }
     }
 
     // Live app-read log mirrors (r59/r64 trick): /nexusrom IS roms/pc on the host fs.
@@ -657,10 +723,21 @@ fun PCDesktopScreen(
                 val sx = size.width.toFloat()
                 val sy = size.height.toFloat()
                 val scale = min(sx / b.width, sy / b.height)
-                val dw = (b.width * scale).toInt().coerceAtLeast(1)
-                val dh = (b.height * scale).toInt().coerceAtLeast(1)
-                val dx = ((sx - dw) / 2f).toInt()
-                val dy = ((sy - dh) / 2f).toInt()
+                // Round 71 MAGNIFIER: zoom the letterboxed frame AROUND THE CURSOR —
+                // the cursor keeps its on-screen position while the frame scales by
+                // [magnify] (dxM = dx + gx*(scale - scale*M)); touchpad input is
+                // relative so the mapping is unaffected. magnify == 1f → the plain
+                // letterbox transform.
+                val scaleM = scale * magnify
+                val dw = (b.width * scaleM).toInt().coerceAtLeast(1)
+                val dh = (b.height * scaleM).toInt().coerceAtLeast(1)
+                val cgz = cursorGuest
+                val dx = if (cgz != null && magnify > 1f)
+                    ((sx - b.width * scale) / 2f + cgz.first * (scale - scaleM)).toInt()
+                else ((sx - dw) / 2f).toInt()
+                val dy = if (cgz != null && magnify > 1f)
+                    ((sy - b.height * scale) / 2f + cgz.second * (scale - scaleM)).toInt()
+                else ((sy - dh) / 2f).toInt()
                 drawImage(
                     b.asImageBitmap(),
                     srcOffset = IntOffset.Zero,
@@ -672,7 +749,8 @@ fun PCDesktopScreen(
         }
 
         // ---- the local cursor dot (r65) — now tracks the TOUCHPAD cursor, not just
-        // the finger, so the Winlator-style mouse has live visual feedback.
+        // the finger, so the Winlator-style mouse has live visual feedback. The dot
+        // uses the SAME magnifier transform as the frame (zoom around the cursor).
         val cg = cursorGuest
         Canvas(Modifier.fillMaxSize()) {
             val b = vncBmp
@@ -680,16 +758,32 @@ fun PCDesktopScreen(
                 val sx = size.width.toFloat()
                 val sy = size.height.toFloat()
                 val scale = min(sx / b.width, sy / b.height)
-                val dx = (sx - b.width * scale) / 2f
-                val dy = (sy - b.height * scale) / 2f
-                val c = Offset(dx + cg.first * scale, dy + cg.second * scale)
+                val scaleM = scale * magnify
+                val dx = (sx - b.width * scale) / 2f + cg.first * (scale - scaleM)
+                val dy = (sy - b.height * scale) / 2f + cg.second * (scale - scaleM)
+                val c = Offset(dx + cg.first * scaleM, dy + cg.second * scaleM)
                 drawCircle(Color.Black, radius = 11f, center = c)
                 drawCircle(Color(0xFFE8F0FF), radius = 7f, center = c)
             }
+            // Round 71 SCREEN EFFECT: a scanlines overlay (Winlator's screen-effect
+            // menu entry) — subtle horizontal lines over the desktop.
+            if (screenEffect) {
+                var ly = 0f
+                while (ly < size.height) {
+                    drawLine(
+                        Color.Black.copy(alpha = 0.10f),
+                        Offset(0f, ly),
+                        Offset(size.width, ly),
+                        strokeWidth = 1f,
+                    )
+                    ly += 3f
+                }
+            }
         }
 
-        // ---- status chip (PC look: round tag, state, internet, clock) ----
-        Surface(
+        // ---- status chip (PC look: round tag, state, internet, clock) — hidden in
+        // fullscreen (r71 Toggle Fullscreen) ----
+        if (!fullscreen) Surface(
             shape = ChipShape,
             color = PanelColor,
             modifier = Modifier
@@ -734,7 +828,7 @@ fun PCDesktopScreen(
         }
 
         // ---- desktop usage hint (only once the desktop is actually painting) ----
-        if (vncBmp != null) {
+        if (vncBmp != null && !fullscreen) {
             Surface(
                 shape = ChipShape,
                 color = Color(0xB30A0A14),
@@ -847,6 +941,58 @@ fun PCDesktopScreen(
                         if (showKeyboard) "Hide keyboard" else "Keyboard",
                         tint = if (showKeyboard) MaterialTheme.colorScheme.primary else Color.White,
                     ) { showKeyboard = !showKeyboard }
+                    // ---- Round 71: the Winlator-style side menu (user request:
+                    // "Add these features in the pc slider" — Keyboard, Input
+                    // Controls, Toggle Fullscreen, Task Manager, Active Windows,
+                    // Magnifier, Screen Effect, PiP Mode, Touchpad Help, Exit).
+                    ToolIcon(Icons.Filled.Gamepad, "Input Controls") { showInputControls = true }
+                    ToolIcon(
+                        Icons.Filled.Fullscreen,
+                        if (fullscreen) "Exit fullscreen" else "Toggle Fullscreen",
+                        tint = if (fullscreen) MaterialTheme.colorScheme.primary else Color.White,
+                    ) { fullscreen = !fullscreen }
+                    ToolIcon(Icons.Filled.Memory, "Task Manager (inside Windows)") { runInWindows("taskmgr") }
+                    ToolIcon(Icons.Filled.Layers, "Active Windows (inside Windows)") { runInWindows("taskmgr") }
+                    ToolIcon(
+                        Icons.Filled.ZoomIn,
+                        if (magnify > 1f) "Magnifier ${magnify.toInt()}x (cycle)" else "Magnifier 1x (cycle)",
+                        tint = if (magnify > 1f) MaterialTheme.colorScheme.primary else Color.White,
+                    ) {
+                        magnify = when (magnify) {
+                            1f -> 2f
+                            2f -> 3f
+                            else -> 1f
+                        }
+                    }
+                    ToolIcon(
+                        Icons.Filled.Contrast,
+                        if (screenEffect) "Screen Effect: scanlines" else "Screen Effect: off",
+                        tint = if (screenEffect) MaterialTheme.colorScheme.primary else Color.White,
+                    ) { screenEffect = !screenEffect }
+                    ToolIcon(Icons.Filled.PictureInPicture, "PiP Mode") {
+                        val act = context as? Activity
+                        if (act == null || Build.VERSION.SDK_INT < 26) {
+                            Toast.makeText(context, "Picture-in-picture unavailable on this device", Toast.LENGTH_SHORT).show()
+                        } else {
+                            runCatching {
+                                act.enterPictureInPictureMode(
+                                    PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational(16, 9))
+                                        .build(),
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "PiP failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    ToolIcon(Icons.Filled.HelpOutline, "Touchpad Help") { showTouchpadHelp = true }
+                    ToolIcon(Icons.Filled.Close, "Exit (desktop keeps running)") { onExit() }
+                    // ---- the r69 utilities below ----
+                    Text(
+                        "MOUSE",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                     ToolIcon(Icons.Filled.TouchApp, "Mouse mode: $mouseMode (toggle)") {
                         mouseMode = if (mouseMode == "touchpad") "direct" else "touchpad"
                         Toast.makeText(
@@ -873,7 +1019,6 @@ fun PCDesktopScreen(
                     ToolIcon(Icons.Filled.Info, "Help") { showHelp = true }
                     ToolIcon(Icons.Filled.Refresh, "Restart desktop") { startDesktop() }
                     ToolIcon(Icons.Filled.Stop, "Stop the PC", tint = NexusColors.Red) { stopDesktop() }
-                    ToolIcon(Icons.Filled.Close, "Exit (desktop keeps running)") { onExit() }
                 }
             }
         } else {
@@ -993,6 +1138,94 @@ fun PCDesktopScreen(
                     }
                 }
             }
+        }
+
+        // ---- round 71: Input Controls dialog (Winlator's menu entry) ----
+        if (showInputControls) {
+            AlertDialog(
+                onDismissRequest = { showInputControls = false },
+                title = { Text("Input Controls") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Mouse mode", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = { mouseMode = "touchpad" }) {
+                                Text(
+                                    if (mouseMode == "touchpad") "● Touchpad" else "Touchpad",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            OutlinedButton(onClick = { mouseMode = "direct" }) {
+                                Text(
+                                    if (mouseMode == "direct") "● Direct" else "Direct",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                        Text(
+                            if (mouseMode == "touchpad")
+                                "Touchpad: drag = move the cursor, quick tap = click AT THE CURSOR, two-finger tap = right click, two-finger vertical drag = scroll."
+                            else
+                                "Direct: your finger IS the pointer (press, drag, release = click at the finger).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text("Touchpad sensitivity", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        val tp = touchpadMouse
+                        Slider(
+                            value = tp?.sensitivity ?: TouchpadMouse.DEFAULT_SENSITIVITY,
+                            onValueChange = { tp?.sensitivity = it },
+                            valueRange = TouchpadMouse.MIN_SENSITIVITY..TouchpadMouse.MAX_SENSITIVITY,
+                        )
+                        Text(
+                            "value: ${tp?.sensitivity?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "1.7"}× — " +
+                                "how far the guest cursor moves per screen pixel of drag.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Sticky modifiers (keyboard panel): Ctrl/Alt/Shift/Win wrap the next click — e.g. Ctrl+click multi-selects.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showInputControls = false }) { Text("Close") } },
+            )
+        }
+
+        // ---- round 71: Touchpad Help dialog (Winlator's menu entry) ----
+        if (showTouchpadHelp) {
+            AlertDialog(
+                onDismissRequest = { showTouchpadHelp = false },
+                title = { Text("Touchpad Help") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("TOUCHPAD MODE (default):", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "• Drag ONE finger — the cursor moves like on a laptop touchpad (not under your finger).\n" +
+                                "• Quick TAP — left click at the cursor.\n" +
+                                "• Tap with TWO fingers — right click.\n" +
+                                "• Drag TWO fingers vertically — scroll wheel.\n" +
+                                "• The white dot always shows where the PC's pointer is; taps land there.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text("DIRECT MODE:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "• Your finger IS the pointer — press/drag/release clicks where you touch (classic).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• Toolbar buttons (L·click / R·click / M·click / wheel / Ctrl+Alt+Del) work in BOTH modes.\n" +
+                                "• Magnifier zooms around the cursor (touchpad mode recommended).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showTouchpadHelp = false }) { Text("Close") } },
+            )
         }
 
         // ---- help dialog ----

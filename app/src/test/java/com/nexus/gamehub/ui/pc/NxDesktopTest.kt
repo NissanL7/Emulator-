@@ -41,13 +41,28 @@ class NxDesktopTest {
     }
 
     @Test
-    fun `pressed boolean wrapper stays byte-compatible with r63`() {
+    fun `pointer event is exactly 6 bytes per RFC 6143 - the r70 mouse fix`() {
+        // THE r70 ROOT CAUSE: r63-r70 sent 10 bytes (4 bogus trailing) — the input
+        // channel desynced and the X pointer never moved while pixels kept flowing.
+        // RFC 6143 §5.2.6: type(1) + button-mask(1) + x U16 BE(2) + y U16 BE(2) = 6.
+        for (buttons in intArrayOf(0, 1, 2, 4, 8, 16)) {
+            val ev = PcVncClient.pointerEventBytesMask(1023, 575, buttons)
+            assertEquals(6, ev.size)
+            assertEquals(5, ev[0].toInt() and 0xFF)
+            assertEquals(buttons, ev[1].toInt() and 0xFF)
+            assertEquals(1023, ((ev[2].toInt() and 0xFF) shl 8) or (ev[3].toInt() and 0xFF))
+            assertEquals(575, ((ev[4].toInt() and 0xFF) shl 8) or (ev[5].toInt() and 0xFF))
+        }
+    }
+
+    @Test
+    fun `pressed boolean wrapper is the same 6-byte event`() {
         val press = PcVncClient.pointerEventBytes(512, 288, true)
         val release = PcVncClient.pointerEventBytes(512, 288, false)
+        assertEquals(6, press.size)
+        assertEquals(6, release.size)
         assertEquals(1, press[1].toInt() and 0xFF)
         assertEquals(0, release[1].toInt() and 0xFF)
-        assertEquals(press.size, release.size)
-        assertEquals(10, press.size)
         // x = 512 BE at [2..3], y = 288 BE at [4..5]
         assertEquals(2, press[2].toInt())
         assertEquals(0, press[3].toInt())

@@ -226,11 +226,17 @@ class PcVncClient(
         }
 
         /**
-         * Round 63: RFB PointerEvent — type 5 + button-mask, 10 bytes (testable bytes).
-         * Round 69: full button-mask variant (bit0=left, bit1=middle, bit2=right,
-         * bit3=wheel-up, bit4=wheel-down) so the desktop screen can right-click,
-         * middle-click and scroll-wheel — the classic pressed-boolean wrapper below
-         * is kept byte-identical for the r63 console overlay.
+         * RFB PointerEvent (RFC 6143 §5.2.6) — type 5 + button-mask + x/y U16 BE
+         * = **6 BYTES**. THE r70 ROOT CAUSE (the mouse was never connected): since
+         * r63 this client sent 10 bytes — 4 bogus trailing bytes per event — which
+         * permanently DESYNCED the client→server channel: the server parsed event
+         * one, then consumed the trailing garbage as bogus message starts (misparsed
+         * SetPixelFormat / invalid types), so the X pointer NEVER moved while pixels
+         * (server→client) kept flowing — a perfect desktop with a frozen center
+         * arrow on every screenshot. The r63-era "10 bytes" framing was only ever
+         * verified against itself; the spec, noVNC's notes and every real client
+         * say 6. KeyEvent (8 bytes) was always correct — which is why keys worked
+         * until the first pointer event corrupted the stream.
          */
         fun pointerEventBytesMask(x: Int, y: Int, buttons: Int): ByteArray = byteArrayOf(
             5,
@@ -239,8 +245,6 @@ class PcVncClient(
             (x and 0xFF).toByte(),
             ((y shr 8) and 0xFF).toByte(),
             (y and 0xFF).toByte(),
-            0, 0, 0,
-            (buttons and 0xFF).toByte(),
         )
 
         /** Round 63 compat wrapper: pressed boolean = left-button mask. */
