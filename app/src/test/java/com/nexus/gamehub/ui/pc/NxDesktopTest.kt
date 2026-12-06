@@ -142,15 +142,15 @@ class NxDesktopTest {
         val tmp = createTempDir()
         try {
             val romsPc = File(tmp, "roms/pc")
-            val exe1 = NxDsk.desktopSessionExe(romsPc)
+            val exe1 = NxDesktop.desktopSessionExe(romsPc)
             assertTrue(exe1.isFile)
             assertEquals(romsPc, exe1.parentFile)
             val stamp = exe1.readText()
-            val exe2 = NxDsk.desktopSessionExe(romsPc)
+            val exe2 = NxDesktop.desktopSessionExe(romsPc)
             assertEquals(exe1, exe2)
             assertEquals(stamp, exe2.readText())
             // The imported-folder helper lives INSIDE the Z-drive.
-            assertTrue(NxDsk.importedDir(romsPc).path.endsWith("Imported"))
+            assertTrue(NxDesktop.importedDir(romsPc).path.endsWith("Imported"))
         } finally {
             tmp.deleteRecursively()
         }
@@ -158,17 +158,17 @@ class NxDesktopTest {
 
     @Test
     fun `safe file name sanitizes picked SAF names`() {
-        assertEquals("setup.exe", NxDsk.safeFileName("setup.exe"))
-        assertEquals("my game (2).exe", NxDsk.safeFileName("my game (2).exe"))
-        assertEquals("weird__name.exe", NxDsk.safeFileName("weird/\$*name.exe"))
-        assertEquals("imported.bin", NxDsk.safeFileName("   "))
+        assertEquals("setup.exe", NxDesktop.safeFileName("setup.exe"))
+        assertEquals("my game (2).exe", NxDesktop.safeFileName("my game (2).exe"))
+        assertEquals("weird___name.exe", NxDesktop.safeFileName("weird/\$*name.exe"))
+        assertEquals("imported.bin", NxDesktop.safeFileName("   "))
     }
 
     @Test
     fun `human bytes formatting`() {
-        assertEquals("512 B", NxDsk.humanBytes(512))
-        assertEquals("1 KB", NxDsk.humanBytes(1024))
-        assertTrue(NxDsk.humanBytes(5 * 1024 * 1024).endsWith("MB"))
-        assertTrue(NxDsk.humanBytes(3L * 1024 * 1024 * 1024).endsWith("GB"))
+        assertEquals("512 B", NxDesktop.humanBytes(512))
+        assertEquals("1 KB", NxDesktop.humanBytes(1024))
+        assertTrue(NxDesktop.humanBytes(5 * 1024 * 1024).endsWith("MB"))
+        assertTrue(NxDesktop.humanBytes(3L * 1024 * 1024 * 1024).endsWith("GB"))
     }
 }

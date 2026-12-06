@@ -313,7 +313,7 @@ fun PCDesktopScreen(
         PcSessionLauncher.setDisplayAddress(context, "vncdesktop")
         scope.launch {
             val exe = withContext(Dispatchers.IO) {
-                NxDsk.desktopSessionExe(File(context.filesDir, "roms/pc"))
+                NxDesktop.desktopSessionExe(File(context.filesDir, "roms/pc"))
             }
             val result = container.pcSessionLauncher.start(exe.absolutePath) { line ->
                 if (consoleLines.size >= 300) consoleLines.removeRange(0, 100)
@@ -453,10 +453,10 @@ fun PCDesktopScreen(
                 val msg = withContext(Dispatchers.IO) {
                     runCatching {
                         val roms = File(context.filesDir, "roms/pc")
-                        val dir = NxDsk.importedDir(roms).apply { mkdirs() }
+                        val dir = NxDesktop.importedDir(roms).apply { mkdirs() }
                         val name = queryDisplayName(context, uri)
                             ?: "imported_${System.currentTimeMillis()}.exe"
-                        val dest = File(dir, NxDsk.safeFileName(name))
+                        val dest = File(dir, NxDesktop.safeFileName(name))
                         context.contentResolver.openInputStream(uri)!!.use { inp ->
                             dest.outputStream().use { inp.copyTo(it) }
                         }
@@ -640,7 +640,7 @@ fun PCDesktopScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    "NX DESKTOP r${NxDsk.ROUND}",
+                    "NX DESKTOP r${NxDesktop.ROUND}",
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -724,7 +724,7 @@ fun PCDesktopScreen(
                     modifier = Modifier.padding(18.dp),
                 ) {
                     Text(
-                        "NX DESKTOP r${NxDsk.ROUND}",
+                        "NX DESKTOP r${NxDesktop.ROUND}",
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
@@ -1090,17 +1090,17 @@ fun PCDesktopScreen(
                             }
                         } else {
                             Text(
-                                "Runtime pack (rootfs + wineprefix): ${NxDsk.humanBytes(s.packBytes)} " +
+                                "Runtime pack (rootfs + wineprefix): ${NxDesktop.humanBytes(s.packBytes)} " +
                                     "(${s.packFiles} files)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                "Z:\\nexusrom (games + Imported): ${NxDsk.humanBytes(s.romsBytes)} " +
+                                "Z:\\nexusrom (games + Imported): ${NxDesktop.humanBytes(s.romsBytes)} " +
                                     "(${s.romsFiles} files)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                "Device free space: ${NxDsk.humanBytes(s.freeBytes)}",
+                                "Device free space: ${NxDesktop.humanBytes(s.freeBytes)}",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Spacer(Modifier.height(6.dp))
@@ -1118,7 +1118,7 @@ fun PCDesktopScreen(
                                             fontFamily = FontFamily.Monospace,
                                         )
                                         Text(
-                                            NxDsk.humanBytes(bytes),
+                                            NxDesktop.humanBytes(bytes),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1158,7 +1158,7 @@ fun PCDesktopScreen(
                                 withContext(Dispatchers.IO) {
                                     runCatching {
                                         File(File(context.filesDir, "roms/pc"), name).delete()
-                                        File(File(NxDsk.importedDir(File(context.filesDir, "roms/pc"))), name).delete()
+                                        File(File(NxDesktop.importedDir(File(context.filesDir, "roms/pc"))), name).delete()
                                     }
                                 }
                                 storageTick++
