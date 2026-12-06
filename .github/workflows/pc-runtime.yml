@@ -505,9 +505,24 @@ jobs:
           if [ -n "$KBC" ]; then
             cp "$KBC" pack/rootfs/usr/bin/xkbcomp
             chmod +x pack/rootfs/usr/bin/xkbcomp
+            # Round 58 device paste: Xvnc spawns xkbcomp DIRECTLY by absolute path
+            # via /bin/sh — the spawning shell is a NATIVE arm64 process, so box64's
+            # exec-hook cannot reroute it, and the x86_64 ELF's PT_INTERP
+            # (/lib64/ld-linux-x86-64.so.2) does not exist in the rootfs ->
+            # "cannot execute: required file not found" -> "XKB: Failed to compile
+            # keymap" -> "Failed to activate virtual core keyboard" -> Xvnc dies
+            # before serving. The kernel cannot exec the x86_64 ELF but CAN exec a
+            # #! script (binfmt_script): ship the real ELF as xkbcomp.bin and a
+            # bash wrapper at the spawned path (bash -> box64 -> xkbcomp.bin).
+            mv pack/rootfs/usr/bin/xkbcomp pack/rootfs/usr/bin/xkbcomp.bin
+            printf '#!/bin/bash\nexec /bin/box64 /usr/bin/xkbcomp.bin "$@"\n' > pack/rootfs/usr/bin/xkbcomp
+            chmod +x pack/rootfs/usr/bin/xkbcomp
+            echo "::notice::xkbcomp wrapped for box64 exec (real ELF at usr/bin/xkbcomp.bin)"
           else
             echo "::warning::xkbcomp not found in the Xvnc deb closure"
           fi
+          # compiled-keymap output dir Xvnc's xkbcomp invocation writes into
+          mkdir -p pack/rootfs/var/lib/xkb
           # xkb keymap data (xkbcomp runs at X server startup; without it Xvnc dies)
           [ -d xvnc-ext/usr/share/X11/xkb ] && { mkdir -p pack/rootfs/usr/share/X11; cp -a xvnc-ext/usr/share/X11/xkb pack/rootfs/usr/share/X11/; } || true
           # X fonts: Xvnc needs the misc font path (the "fixed" font) to start

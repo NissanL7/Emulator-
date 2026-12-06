@@ -290,7 +290,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 57 (serialized wineboot --init + wow64 pre-flight copy + nx-diag append; if this line is absent the installed APK predates round 57)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 58 (xkbcomp box64-shim + serialized wineboot + nx-diag append; if this line is absent the installed APK predates round 58)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -400,6 +400,7 @@ if [ -n "${'$'}3" ]; then
         # the app's 127.0.0.1:5900) and renders the screen natively. X clients reach it
         # via the literal guest /tmp/.X11-unix socket (one namespace for Xvnc and wine).
         echo "[nxprobe] display| in-app display: starting built-in Xvnc under box64 (:0 1024x576, VNC 127.0.0.1:5900)"
+        echo "[nxprobe] display| xkbcomp: usr/bin/xkbcomp $([ -e /usr/bin/xkbcomp ] && echo present || echo MISSING), shim xkbcomp.bin $([ -e /usr/bin/xkbcomp.bin ] && echo ACTIVE || echo not-applied) - Xvnc spawns xkbcomp directly; the app replaces the ELF with a bash->box64 wrapper (r58: Xvnc died 'Failed to activate virtual core keyboard' without it)"
         rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
         BOX64_EMULATED_LIBS=libgnutls.so.30 "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
         XVNCWAIT=0
@@ -434,12 +435,19 @@ if [ -n "${'$'}3" ]; then
         # the full Xvnc log to the roms dir — /nexusrom IS the app's roms/pc folder
         # on the host, so nx-diag.txt survives next to the exe for any file manager.
         {
-          echo "=== NexusGameHub display diagnostics (round 54) ==="
+          echo "=== NexusGameHub display diagnostics (round 58, wait-time) ==="
           echo "DISPLAY=${'$'}DISPLAY NXVNC=${'$'}NXVNC"
           echo "Xvnc state: ${'$'}XVNCSTATE"
           echo "socket /tmp/.X11-unix/X0: $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT || echo MISSING)"
           echo "--- Xvnc log ---"
-          cat /nexusrom/.xvnc.log 2>/dev/null || echo "(none)"
+          # builtin-only read loop: cat is a bionic external and CANNOT exec under
+          # this proot (r57 paste: both diag blocks printed "(none)" while the log
+          # existed — cat died and the || fallback fired)
+          if [ -e /nexusrom/.xvnc.log ]; then
+            while IFS= read -r XL || [ -n "${'$'}XL" ]; do echo "${'$'}XL"; done < /nexusrom/.xvnc.log
+          else
+            echo "(none)"
+          fi
         } > /nexusrom/nx-diag.txt 2>/dev/null
         # Round 56: the Xvnc log must SURVIVE until the end-of-run diagnosis — the
         # chain takes minutes and Xvnc may create the socket late or die mid-run.
@@ -661,7 +669,11 @@ if [ -n "${'$'}3" ]; then
     echo "AT DIAG TIME: socket $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT || echo MISSING); Xvnc job ${'$'}XVNCJOBS; .xvnc.log $([ -e /nexusrom/.xvnc.log ] && echo exists || echo ABSENT)"
     echo "boot step: ${'$'}BOOTRC"
     echo "--- Xvnc log (full) ---"
-    cat /nexusrom/.xvnc.log 2>/dev/null || echo "(none)"
+    if [ -e /nexusrom/.xvnc.log ]; then
+      while IFS= read -r XL || [ -n "${'$'}XL" ]; do echo "${'$'}XL"; done < /nexusrom/.xvnc.log
+    else
+      echo "(none)"
+    fi
   } >> /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] diag| persisted display diagnostics follow:"
   dump /nexusrom/nx-diag.txt 2>/dev/null
@@ -1149,6 +1161,37 @@ exec "${'$'}1" "${'$'}2"
                     wineTmpHost.listFiles()?.forEach { f ->
                         val n = f.name
                         if (n.endsWith("-lock") && (n.startsWith(".X") || n.startsWith(".tX"))) f.delete()
+                    }
+                }
+                // ROUND-58: Xvnc spawns xkbcomp DIRECTLY by absolute path via /bin/sh —
+                // the spawning shell is a NATIVE arm64 process, so box64's exec-hook
+                // cannot reroute it, and the x86_64 ELF's PT_INTERP
+                // (/lib64/ld-linux-x86-64.so.2) does not exist in the rootfs →
+                // "cannot execute: required file not found" → "XKB: Failed to compile
+                // keymap" → "Failed to activate virtual core keyboard" → Xvnc dies
+                // before serving (r57 device paste = the true display blocker all
+                // along; the r56 "socket OK after 1s" was the socket's brief life
+                // before the same fatal error). The kernel cannot exec the x86_64 ELF,
+                // but it CAN exec a #! script (binfmt_script): rename the real ELF to
+                // xkbcomp.bin and place a bash wrapper at the absolute path Xvnc
+                // spawns — bash → box64 → xkbcomp.bin. Host-side (app files dir) so
+                // it fixes ALREADY-IMPORTED packs; pc-runtime.yml ships the same
+                // wrapper so fresh packs come pre-shimmed (then this is a no-op).
+                runCatching {
+                    components.rootfsPath?.let { rootfs ->
+                        val xkbc = File(rootfs, "usr/bin/xkbcomp")
+                        val real = File(rootfs, "usr/bin/xkbcomp.bin")
+                        if (xkbc.isFile && !real.exists()) {
+                            val head = xkbc.inputStream().use { s -> ByteArray(2).also { s.read(it) } }
+                            if (head.size == 2 && head[0] == 'E'.code.toByte() && head[1] == 'L'.code.toByte()) {
+                                if (xkbc.renameTo(real)) {
+                                    File(rootfs, "usr/bin/xkbcomp").writeText("#!/bin/bash\nexec /bin/box64 /usr/bin/xkbcomp.bin \"\$@\"\n")
+                                    File(rootfs, "usr/bin/xkbcomp").setExecutable(true, false)
+                                }
+                            }
+                        }
+                        // Xvnc's compiled-keymap output dir (XKM_OUTPUT_DIR) — must exist.
+                        File(rootfs, "var/lib/xkb").mkdirs()
                     }
                 }
                 cmd.add("-b")

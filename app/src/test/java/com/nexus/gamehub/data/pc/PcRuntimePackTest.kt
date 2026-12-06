@@ -694,7 +694,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 57"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 58"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 90"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc starting..."))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("wineboot --init >/nexusrom/.nxboot.out 2>&1 &"))
@@ -702,6 +702,11 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("no builtin fallback"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("} >> /nexusrom/nx-diag.txt 2>/dev/null"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("jobs -l"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("xkbcomp.bin"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Failed to activate virtual core keyboard"))
+        // r57 paste: the diag blocks used cat — a bionic external that cannot exec
+        // under this proot — so both printed "(none)" while the log existed.
+        assertFalse(PcRuntimePack.PROBE_SCRIPT.contains("cat /nexusrom"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("nx-diag.txt"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("post-chain"))
     }
