@@ -184,8 +184,11 @@ class NxDesktopTest {
         )
         assertEquals(733 to 315, cursor)
         assertEquals(1, rect?.second?.size)
-        // BGRX bytes 11 22 33 44 decode to 0xFF332211 in our forced LE format
-        assertEquals(0xFF332211, rect?.second?.get(0))
+        // BGRX bytes 11 22 33 44 decode to 0xFF332211 in our forced LE format.
+        // R70 TRAP (device-proven via the JUnit XML): 0xFF332211 > Int.MAX so the
+        // literal is a LONG — boxed Long vs Int never equals (r64 lesson class).
+        // Normalize through toInt() — the r64 test used "%08X".format for this.
+        assertEquals(0xFF332211L.toInt(), rect?.second?.get(0))
     }
 
     @Test
