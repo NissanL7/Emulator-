@@ -460,21 +460,12 @@ fun PCConsoleScreen(
                     // frame only occupies the middle band, so EVERY tap landed tens of
                     // pixels above/below the real guest position ("touch is not
                     // working" device screenshot: a Win32 dialog rendered, taps on OK
-                    // missed). Correct mapping: scale + letterbox offset. Also sends
-                    // press/move/release (drag) instead of a single click so scrollbars
-                    // and hover-following UI work; guest apps draw their own on-screen
-                    // pads INSIDE this frame (e.g. Limbo's SDL controls) — tapping them
-                    // directly is the gamepad input path.
-                    fun guestPoint(p: Offset): Pair<Int, Int> {
-                        val sx = size.width.toFloat()
-                        val sy = size.height.toFloat()
-                        val scale = min(sx / bmp.width, sy / bmp.height)
-                        val dx = (sx - bmp.width * scale) / 2f
-                        val dy = (sy - bmp.height * scale) / 2f
-                        val vx = (((p.x - dx) / scale).toInt()).coerceIn(0, bmp.width - 1)
-                        val vy = (((p.y - dy) / scale).toInt()).coerceIn(0, bmp.height - 1)
-                        return vx to vy
-                    }
+                    // missed). Correct mapping: scale + letterbox offset (guestPoint
+                    // lives INSIDE pointerInput where PointerInputScope.size exists).
+                    // Also sends press/move/release (drag) instead of a single click so
+                    // scrollbars and hover-following UI work; guest apps draw their own
+                    // on-screen pads INSIDE this frame (e.g. Limbo's SDL controls) —
+                    // tapping them directly is the gamepad input path.
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Windows display",
@@ -482,6 +473,16 @@ fun PCConsoleScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(bmp) {
+                                fun guestPoint(p: Offset): Pair<Int, Int> {
+                                    val sx = size.width.toFloat()
+                                    val sy = size.height.toFloat()
+                                    val scale = min(sx / bmp.width, sy / bmp.height)
+                                    val dx = (sx - bmp.width * scale) / 2f
+                                    val dy = (sy - bmp.height * scale) / 2f
+                                    val vx = (((p.x - dx) / scale).toInt()).coerceIn(0, bmp.width - 1)
+                                    val vy = (((p.y - dy) / scale).toInt()).coerceIn(0, bmp.height - 1)
+                                    return vx to vy
+                                }
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
                                     var (vx0, vy0) = guestPoint(down.position)
