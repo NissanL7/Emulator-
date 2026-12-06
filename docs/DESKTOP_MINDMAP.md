@@ -66,6 +66,7 @@ mindmap
 | Phase | Scope | Status |
 |---|---|---|
 | **P1 — the place (r69)** | Slider entry, dedicated fullscreen desktop screen, Winlator mouse (touchpad + direct), toolbar (keys/mouse/wheel/CAD), Install-EXE picker → `Z:\nexusrom\Imported`, storage manager, internet pill, logs | **shipped r69** |
+| **P1.5 — input truth + edge slider (r70)** | Device screenshot (desktop painted, taskbar+Start): guest arrow frozen at center while the local dot moved. Fixes: (1) self-healing display stream — a dead client is detected via `PcVncClient.isAlive` and recreated (stale frame cleared, reconnects counted, status chip honest); (2) `-223` cursor-position pseudo-encoding requested — the app now knows the REAL guest pointer, snaps the touchpad cursor to it at gesture start and before clicks, and reports sent-event counters in the logs dialog; (3) slider opens ONLY from the left edge (M3 full-area anchoredDraggable disabled; 28 dp edge band, events never consumed; BackHandler closes the drawer since M3 gates scrim-tap on the same flag) | **shipped r70** |
 | P2 — desktop superpowers | Host-side "run in desktop" targets (`taskmgr`, `cmd`, `explorer Z:\…`), real desktop shortcuts (.lnk) for imported games, packaged Win32 browser story | planned |
 | P3 — comfort | Desktop resolution/orientation picker, gamepad-to-mouse mapping, multi-monitor-ish sizing, clipboard sync dialog | planned |
 

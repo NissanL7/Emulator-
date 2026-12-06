@@ -171,7 +171,7 @@ private fun ToolIcon(icon: ImageVector, desc: String, tint: Color = Color.White,
 private fun KeyChip(label: String, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
     ) {
         Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
     }
@@ -221,6 +221,13 @@ fun PCDesktopScreen(
     var vncStatus by remember { mutableStateOf("") }
     var cursorGuest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var touchpadMouse by remember { mutableStateOf<TouchpadMouse?>(null) }
+    // Round 70 INPUT-TRUTH layer: the -223 cursor-position feedback tells us where the
+    // REAL guest pointer is, whether our pointer events actually move it, and lets the
+    // touchpad cursor snap to it (so taps always land where the visible arrow is).
+    var guestReal by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var cursorFeedback by remember { mutableStateOf(0) }
+    var reconnects by remember { mutableStateOf(0) }
+    var streamAttemptMs by remember { mutableStateOf(0L) }
 
     // ---- Winlator-style input ----
     var mouseMode by remember { mutableStateOf("touchpad") }
@@ -254,6 +261,10 @@ fun PCDesktopScreen(
     fun guestCursor(): Pair<Int, Int> {
         val b = vncBmp
         val tp = touchpadMouse ?: TouchpadMouse(b?.width ?: 1024, b?.height ?: 576)
+        // Round 70: the REAL guest pointer position (cursor-position feedback) wins —
+        // clicks must land where the PC's visible arrow actually is, not where our
+        // touchpad model believes it is.
+        guestReal?.let { (rx, ry) -> tp.teleport(rx, ry) }
         return tp.pos
     }
 
@@ -364,31 +375,64 @@ fun PCDesktopScreen(
         }
     }
 
-    // VNC client lifecycle: connect as soon as the X server's socket exists.
+    // VNC client lifecycle — ROUND 70 SELF-HEALING STREAM. Round 69 shipped a ONE-SHOT
+    // connect: when the stream died after connect (server kick, socket reset, Xvnc
+    // restart), the client went dead but stayed installed, `out` became null and EVERY
+    // pointer/key event was silently dropped — the local cursor dot kept moving while
+    // the guest's arrow froze at its initial center position ("the touch mouse is not
+    // connected with PC"). Now: the stream is polled; a dead client is torn down and
+    // recreated while the session is live (throttled by attempt time — connect timeout
+    // is 5 s), the frame buffer is cleared so a frozen image is never mistaken for a
+    // live one, and the reconnect count lands in the logs dialog.
     LaunchedEffect(xvncSocketUp, session != null, exitCode == null) {
         val live = session != null && exitCode == null
-        if (live && xvncSocketUp && vncClient == null) {
-            val c = PcVncClient(
-                onReady = { w, h ->
-                    vncBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    touchpadMouse = TouchpadMouse(w, h)
-                    cursorGuest = w / 2 to h / 2
-                    vncStatus = "connected ${w}x${h}"
-                },
-                onFrame = { x, y, w, h, px ->
-                    vncBmp?.setPixels(px, 0, w, x, y, w, h)
-                    vncTick++
-                },
-                onStatus = { vncStatus = it },
-            )
-            vncClient = c
-            c.start()
-        }
-        if (!live && vncClient != null) {
+        if (!live) {
             vncClient?.stop()
             vncClient = null
             vncBmp = null
             cursorGuest = null
+            guestReal = null
+            return@LaunchedEffect
+        }
+        if (!xvncSocketUp) return@LaunchedEffect
+        while (true) {
+            val now = System.currentTimeMillis()
+            val c = vncClient
+            if ((c == null || !c.isAlive) && now - streamAttemptMs > 8000) {
+                if (c != null) {
+                    c.stop()
+                    reconnects++
+                    // Clear the STALE frame — a frozen desktop must never read as live.
+                    vncBmp = null
+                    cursorGuest = null
+                    guestReal = null
+                }
+                streamAttemptMs = now
+                val nc = PcVncClient(
+                    onReady = { w, h ->
+                        vncBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        val tp = touchpadMouse ?: TouchpadMouse(w, h).also { touchpadMouse = it }
+                        cursorGuest = tp.pos
+                        vncStatus = "connected ${w}x${h}"
+                        // Sync the guest pointer to the touchpad cursor right away (a
+                        // plain hover move — mask 0), so the PC's arrow starts where
+                        // the user's cursor model sits instead of at screen center.
+                        vncClient?.pointerButtons(tp.x, tp.y, 0)
+                    },
+                    onFrame = { x, y, w, h, px ->
+                        vncBmp?.setPixels(px, 0, w, x, y, w, h)
+                        vncTick++
+                    },
+                    onCursorPosition = { gx, gy ->
+                        cursorFeedback++
+                        guestReal = gx to gy
+                    },
+                    onStatus = { vncStatus = it },
+                )
+                vncClient = nc
+                nc.start()
+            }
+            delay(1500)
         }
     }
 
@@ -473,7 +517,11 @@ fun PCDesktopScreen(
         session == null && errorText != null -> "could not start"
         session == null -> "booting the PC…"
         !xvncSocketUp -> "X server starting… (${xvncWaitSec}s)"
-        vncBmp == null -> "display ready — connecting…"
+        // Round 70: expose the display-stream truth — a dead/reconnecting stream is
+        // never shown as a READY desktop (r69 bug: frozen frame + moving local dot).
+        vncClient == null || !vncClient.isAlive ->
+            "display connecting…" + (if (reconnects > 0) " (reconnect #$reconnects)" else "")
+        vncBmp == null -> "display ready — syncing…"
         else -> "desktop READY"
     }
 
@@ -539,6 +587,18 @@ fun PCDesktopScreen(
                             val tp = touchpadMouse
                                 ?: TouchpadMouse(b.width, b.height).also { touchpadMouse = it }
                             val down = awaitFirstDown()
+                            // Round 70: sync the touchpad cursor to the REAL guest
+                            // pointer at gesture start — taps always land where the
+                            // PC's visible arrow actually is (and if our events never
+                            // reach the guest, the dot snaps back to the arrow instead
+                            // of silently drifting away from it).
+                            guestReal?.let { (rx, ry) ->
+                                if (tp.x != rx || tp.y != ry) {
+                                    tp.teleport(rx, ry)
+                                    cursorGuest = rx to ry
+                                }
+                            }
+                            vncClient?.pointerButtons(tp.x, tp.y, 0)
                             val t0 = down.uptimeMillis
                             var lastT = t0
                             var prev = down.position
@@ -769,7 +829,7 @@ fun PCDesktopScreen(
                     .align(Alignment.CenterEnd)
                     .padding(end = 6.dp)
                     .fillMaxHeight(0.72f)
-                    .width(52.dp),
+                    .width(68.dp),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1004,6 +1064,29 @@ fun PCDesktopScreen(
                             .height(340.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
+                        // Round 70: input/stream ground truth — proves whether the
+                        // touchpad's pointer/key events actually leave the app and
+                        // whether the guest reports its REAL pointer position back.
+                        val vc = vncClient
+                        Text(
+                            "display stream: " + (if (vc?.isAlive == true) "ALIVE" else "DEAD") +
+                                " · reconnects: $reconnects" +
+                                (if (reconnects > 0) " — a dead stream was auto-healed (r69 froze instead)" else ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (vc?.isAlive == true) MaterialTheme.colorScheme.primary else NexusColors.Red,
+                        )
+                        Text(
+                            "input written: ${vc?.sentPointerEvents ?: 0} pointer events, " +
+                                "${vc?.sentKeyEvents ?: 0} key events",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "guest pointer feedback (-223): $cursorFeedback updates" +
+                                (guestReal?.let { " · real cursor at (${it.first}, ${it.second})" }
+                                    ?: " · none yet (server may not report it)"),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         if (chainLogTail.isNotEmpty()) {
                             Text(
                                 "chain log (.nxchain.out — the desktop's own output):",

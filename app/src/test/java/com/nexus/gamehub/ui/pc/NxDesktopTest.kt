@@ -135,6 +135,74 @@ class NxDesktopTest {
         assertTrue(TouchpadMouse.SCROLL_STEP_PX in 24f..80f)
     }
 
+    // ---- round 70: input-truth protocol (RAW + cursor-position encodings) ----
+
+    @Test
+    fun `clientToServer requests RAW and cursor-position encodings`() {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d -> PcVncClient.clientToServer(d, 1024, 576) }
+        val b = out.toByteArray()
+        // layout: 4 (SetPixelFormat hdr) + 16 (pixel format) + 2 (SetEncodings hdr) = 22
+        val count = ((b[22].toInt() and 0xFF) shl 8) or (b[23].toInt() and 0xFF)
+        assertEquals(2, count)
+        // first encoding: RAW = 0x00000000
+        assertEquals(0, b[24].toInt()); assertEquals(0, b[25].toInt())
+        assertEquals(0, b[26].toInt()); assertEquals(0, b[27].toInt())
+        // second encoding: cursor position -223 = 0xFFFFFF21 (big-endian)
+        assertEquals(0xFF, b[28].toInt() and 0xFF)
+        assertEquals(0xFF, b[29].toInt() and 0xFF)
+        assertEquals(0xFF, b[30].toInt() and 0xFF)
+        assertEquals(0x21, b[31].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `readFrameUpdate parses cursor-position rect without payload`() {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeByte(0)          // FramebufferUpdate
+            d.writeByte(0)          // padding
+            d.writeShort(2)         // two rects
+            // rect 1: cursor-position pseudo-encoding — x/y carry the real pointer
+            d.writeShort(733); d.writeShort(315)
+            d.writeShort(0); d.writeShort(0)
+            d.writeInt(PcVncClient.CURSOR_POS_ENCODING) // -223, no payload
+            // rect 2: a normal 1x1 RAW rect
+            d.writeShort(0); d.writeShort(0); d.writeShort(1); d.writeShort(1)
+            d.writeInt(0)
+            d.writeInt(0x11223344)  // one BGRX pixel
+        }
+        var cursor: Pair<Int, Int>? = null
+        var rect: Pair<Int, IntArray>? = null
+        PcVncClient.readFrameUpdate(
+            java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray())),
+            { _, _, _, _, px -> rect = 1 to px },
+            { x, y -> cursor = x to y },
+        )
+        assertEquals(733 to 315, cursor)
+        assertEquals(1, rect?.second?.size)
+        // BGRX bytes 11 22 33 44 decode to 0xFF332211 in our forced LE format
+        assertEquals(0xFF332211, rect?.second?.get(0))
+    }
+
+    @Test
+    fun `readFrameUpdate still rejects unknown encodings`() {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeByte(0); d.writeByte(0); d.writeShort(1)
+            d.writeShort(0); d.writeShort(0); d.writeShort(2); d.writeShort(2)
+            d.writeInt(16) // HEXTILE — never requested
+        }
+        try {
+            PcVncClient.readFrameUpdate(
+                java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray())),
+                { _, _, _, _, _ -> },
+            )
+            org.junit.Assert.fail("expected a require() failure for the unknown encoding")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("non-raw encoding"))
+        }
+    }
+
     // ---- desktop session anchor + storage helpers ----
 
     @Test

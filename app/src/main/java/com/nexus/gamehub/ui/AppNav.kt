@@ -7,6 +7,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +89,7 @@ import com.nexus.gamehub.ui.settings.LicensesScreen
 import com.nexus.gamehub.ui.settings.SettingsScreen
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 object Routes {
     const val HOME = "home"
@@ -161,6 +165,16 @@ fun AppRoot(container: AppContainer, glassDark: Boolean = true) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
+        // ROUND 70 (user: "when i slide my finger in screen anywhere the slider start
+        // opening — fix by when i slide my finger on edge of screen at the slider
+        // position it's open"): M3's ModalNavigationDrawer attaches an anchoredDrag
+        // to the WHOLE content (source: Drawer.kt — Box.fillMaxSize().anchoredDraggable),
+        // so ANY horizontal drag anywhere opened the slider — and it STEALS the
+        // horizontal component of touchpad drags on the Windows desktop. Disabled here;
+        // the edge-restricted opener below + the menu button are the only ways in.
+        // Note: scrim-tap-close is gated by the same flag in M3, so a BackHandler is
+        // added and every nav item closes the drawer.
+        gesturesEnabled = false,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
                 Row(
@@ -205,7 +219,41 @@ fun AppRoot(container: AppContainer, glassDark: Boolean = true) {
             }
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
+        // Round 70: back button closes the open drawer (scrim-tap is a no-op while
+        // full-area gestures are disabled).
+        androidx.activity.compose.BackHandler(drawerState.isOpen) {
+            scope.launch { drawerState.close() }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput("nx-edge-swipe") {
+                    // EDGE-ONLY slider opener (round 70): a horizontal drag that STARTS
+                    // inside the left-edge band (the slider's position) and moves right
+                    // opens the drawer. Events are NEVER consumed, so app content — the
+                    // desktop touchpad drags, lists, dialogs — keeps working untouched.
+                    val edgePx = 28.dp.toPx()
+                    val slopPx = viewConfiguration.touchSlop * 2f
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var tracking = down.position.x <= edgePx
+                        var opened = false
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull() ?: break
+                            if (tracking && !opened && c.pressed) {
+                                val dx = c.position.x - down.position.x
+                                val dy = c.position.y - down.position.y
+                                if (dx > slopPx && abs(dy) <= dx) {
+                                    opened = true
+                                    scope.launch { drawerState.open() }
+                                }
+                            }
+                            if (!c.pressed) break
+                        }
+                    }
+                },
+        ) {
             GlassBackground(glassDark, Modifier.matchParentSize())
             Scaffold(
                 containerColor = Color.Transparent,

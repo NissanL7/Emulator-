@@ -25,7 +25,27 @@ class PcVncClient(
     private val onReady: (width: Int, height: Int) -> Unit,
     private val onFrame: (x: Int, y: Int, w: Int, h: Int, pixels: IntArray) -> Unit,
     private val onStatus: (String) -> Unit,
+    // Round 70: cursor-POSITION feedback — the -223 pseudo-encoding rect carries the
+    // REAL guest pointer position, so the desktop UI can prove the input actually
+    // reaches the PC (and sync the touchpad cursor to the guest's arrow).
+    private val onCursorPosition: (x: Int, y: Int) -> Unit = { _, _ -> },
 ) {
+    /** Round 70: stream liveness — true after the handshake, false once the read loop
+     *  ends (server closed, socket error, handshake failure). The desktop screen
+     *  auto-reconnects when this drops while the session is still live. */
+    @Volatile
+    var isAlive: Boolean = false
+        private set
+
+    /** Round 70: input diagnostics — PointerEvents / KeyEvents successfully written. */
+    @Volatile
+    var sentPointerEvents: Long = 0
+        private set
+
+    @Volatile
+    var sentKeyEvents: Long = 0
+        private set
+
     @Volatile private var running = false
     private val writeLock = Any()
     private var socket: Socket? = null
@@ -44,10 +64,15 @@ class PcVncClient(
                 out = o
                 val (w, h) = handshake(inp, o)
                 synchronized(writeLock) { clientToServer(o, w, h) }
+                isAlive = true
                 onReady(w, h)
                 while (running) {
                     when (inp.readUnsignedByte()) {
-                        0 -> readFrameUpdate(inp) { x, y, rw, rh, px -> onFrame(x, y, rw, rh, px) }
+                        0 -> readFrameUpdate(
+                            inp,
+                            { x, y, rw, rh, px -> onFrame(x, y, rw, rh, px) },
+                            { cx, cy -> onCursorPosition(cx, cy) },
+                        )
                         1 -> { // SetColourMapEntries (never sent to a trueColor client; consume safely)
                             inp.skipBytes(1)
                             val n = inp.readUnsignedShort()
@@ -69,6 +94,7 @@ class PcVncClient(
                 if (running) onStatus("display stream ended: ${e.message ?: e.javaClass.simpleName}")
             } finally {
                 running = false
+                isAlive = false
                 runCatching { socket?.close() }
                 socket = null
                 out = null
@@ -94,6 +120,7 @@ class PcVncClient(
             runCatching {
                 o.write(pointerEventBytes(x, y, pressed))
                 o.flush()
+                sentPointerEvents++
             }
         }
     }
@@ -110,6 +137,7 @@ class PcVncClient(
             runCatching {
                 o.write(pointerEventBytesMask(x, y, buttons))
                 o.flush()
+                sentPointerEvents++
             }
         }
     }
@@ -134,6 +162,7 @@ class PcVncClient(
             runCatching {
                 o.write(keyEventBytes(keysym, pressed))
                 o.flush()
+                sentKeyEvents++
             }
         }
     }
@@ -166,7 +195,14 @@ class PcVncClient(
             return w to h
         }
 
-        /** Client → server setup: force 32bpp LE RGB, RAW-only encodings, first full update. */
+        /** Xvnc cursor-POSITION pseudo-encoding: the rect's x/y carry the real pointer. */
+        const val CURSOR_POS_ENCODING = -223
+
+        /** Client → server setup: force 32bpp LE RGB, RAW+cursor-position encodings,
+         *  first full update. Round 70: requesting -223 as well — the server reports
+         *  the REAL guest pointer position, which is the ground truth the desktop's
+         *  touchpad cursor syncs to (and the proof that input reaches the PC).
+         *  Servers that don't support it simply never send it (spec: ignore unknown). */
         fun clientToServer(out: DataOutputStream, w: Int, h: Int) {
             out.write(0); out.write(0); out.write(0); out.write(0) // SetPixelFormat: type + 3 padding
             out.write(32) // bits-per-pixel
@@ -177,7 +213,7 @@ class PcVncClient(
             out.write(16); out.write(8); out.write(0) // shifts R/G/B
             out.write(0); out.write(0); out.write(0) // padding
             out.write(2); out.write(0) // SetEncodings + padding
-            out.writeShort(1); out.writeInt(0) // exactly one encoding: RAW
+            out.writeShort(2); out.writeInt(0); out.writeInt(CURSOR_POS_ENCODING) // RAW + cursor position
             out.write(3); out.write(0) // FramebufferUpdateRequest, incremental = 0
             out.writeShort(0); out.writeShort(0); out.writeShort(w); out.writeShort(h)
             out.flush()
@@ -229,8 +265,14 @@ class PcVncClient(
                 ((buf[i + 1].toInt() and 0xFF) shl 8) or
                 (buf[i].toInt() and 0xFF)
 
-        /** Reads ONE FramebufferUpdate and delivers each RAW rect. */
-        fun readFrameUpdate(inp: DataInputStream, onRect: (Int, Int, Int, Int, IntArray) -> Unit) {
+        /** Reads ONE FramebufferUpdate and delivers each RAW rect (and cursor-position
+         *  pseudo-rects through [onCursorPos], round 70 — zero-payload rects whose x/y
+         *  carry the REAL guest pointer position). */
+        fun readFrameUpdate(
+            inp: DataInputStream,
+            onRect: (Int, Int, Int, Int, IntArray) -> Unit,
+            onCursorPos: (Int, Int) -> Unit = { _, _ -> },
+        ) {
             inp.skipBytes(1) // padding
             val rects = inp.readUnsignedShort()
             for (r in 0 until rects) {
@@ -239,7 +281,15 @@ class PcVncClient(
                 val w = inp.readUnsignedShort()
                 val h = inp.readUnsignedShort()
                 val enc = inp.readInt()
-                require(enc == 0) { "non-raw encoding $enc — server ignored the RAW-only set" }
+                if (enc == CURSOR_POS_ENCODING) {
+                    // Cursor position: normally w=h=0 (no payload); skip any stray
+                    // payload bytes so the stream stays byte-aligned, then report.
+                    var skip = w * h * 4
+                    while (skip > 0) { val k = inp.skipBytes(skip); if (k <= 0) break; skip -= k }
+                    onCursorPos(x, y)
+                    continue
+                }
+                require(enc == 0) { "non-raw encoding $enc — server ignored the RAW+cursorpos set" }
                 val count = w * h
                 val buf = ByteArray(count * 4)
                 inp.readFully(buf)
