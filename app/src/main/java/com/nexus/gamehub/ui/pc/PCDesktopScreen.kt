@@ -1158,7 +1158,7 @@ fun PCDesktopScreen(
                                 withContext(Dispatchers.IO) {
                                     runCatching {
                                         File(File(context.filesDir, "roms/pc"), name).delete()
-                                        File(File(NxDesktop.importedDir(File(context.filesDir, "roms/pc"))), name).delete()
+                                        File(NxDesktop.importedDir(File(context.filesDir, "roms/pc")), name).delete()
                                     }
                                 }
                                 storageTick++
