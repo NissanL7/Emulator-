@@ -83,22 +83,22 @@ class PcVncClient(
 
     /** Tap = click: press + release at guest coordinates. */
     fun click(x: Int, y: Int) {
-        sendPointer(x, y, true)
-        sendPointer(x, y, false)
+        pointer(x, y, true)
+        pointer(x, y, false)
     }
 
-    private fun sendPointer(x: Int, y: Int, pressed: Boolean) {
+    /** Round 63: press/move/release — the overlay streams drags through this. */
+    fun pointer(x: Int, y: Int, pressed: Boolean) {
         synchronized(writeLock) {
             val o = out ?: return
             runCatching {
-                o.write(5)
-                o.write(if (pressed) 1 else 0)
-                o.writeShort(x)
-                o.writeShort(y)
+                o.write(pointerEventBytes(x, y, pressed))
                 o.flush()
             }
         }
     }
+
+    private fun sendPointer(x: Int, y: Int, pressed: Boolean) = pointer(x, y, pressed)
 
     companion object {
         const val DEFAULT_PORT = 5900
@@ -148,6 +148,18 @@ class PcVncClient(
             out.writeShort(0); out.writeShort(0); out.writeShort(w); out.writeShort(h)
             out.flush()
         }
+
+        /** Round 63: RFB PointerEvent — type 5 + button-mask, 10 bytes (testable bytes). */
+        fun pointerEventBytes(x: Int, y: Int, pressed: Boolean): ByteArray = byteArrayOf(
+            5,
+            (if (pressed) 1 else 0).toByte(),
+            ((x shr 8) and 0xFF).toByte(),
+            (x and 0xFF).toByte(),
+            ((y shr 8) and 0xFF).toByte(),
+            (y and 0xFF).toByte(),
+            0, 0, 0,
+            (if (pressed) 1 else 0).toByte(),
+        )
 
         /** One RAW pixel in our forced little-endian B,G,R,X byte order → ARGB int. */
         fun decodeRawPixel(buf: ByteArray, i: Int): Int =

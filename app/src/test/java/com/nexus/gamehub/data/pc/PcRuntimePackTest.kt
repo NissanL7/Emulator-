@@ -613,6 +613,28 @@ class PcRuntimePackTest {
     }
 
     @Test
+    fun `rfb pointer event framing and letterbox mapping contract`() {
+        // Round 63 device screenshot: the Win32 dialog RENDERED in the in-app display
+        // (exe + Xvnc + VNC client all work) but taps missed — the r44 handler mapped
+        // screen->guest linearly while the overlay letterboxes (ContentScale.Fit), so
+        // on the 19.5:9 screen every click landed tens of pixels off the real guest
+        // position. The pointer message itself must stay a 10-byte RFB PointerEvent.
+        val pressed = PcVncClient.pointerEventBytes(1023, 575, true)
+        assertEquals(10, pressed.size)
+        assertEquals(5, pressed[0].toInt()) // PointerEvent type
+        assertEquals(1, pressed[1].toInt()) // button-mask: left button
+        assertEquals(1023, ((pressed[2].toInt() and 0xFF) shl 8) or (pressed[3].toInt() and 0xFF))
+        assertEquals(575, ((pressed[4].toInt() and 0xFF) shl 8) or (pressed[5].toInt() and 0xFF))
+        assertEquals(1, pressed[9].toInt())
+        val released = PcVncClient.pointerEventBytes(100, 200, false)
+        assertEquals(0, released[1].toInt())
+        assertEquals(0, released[9].toInt())
+        // 100,200 splits across the U16 x/y hi-lo bytes correctly:
+        assertEquals(100, ((released[2].toInt() and 0xFF) shl 8) or (released[3].toInt() and 0xFF))
+        assertEquals(200, ((released[4].toInt() and 0xFF) shl 8) or (released[5].toInt() and 0xFF))
+    }
+
+    @Test
     fun `probe starts the in-app Xvnc display`() {
         // Round 44: the display lives INSIDE NexusGameHub — NXVNC=1 makes the probe run
         // the pack's Xvnc under box64 and surface the VNC-port verdict for our screen.
@@ -694,7 +716,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 62"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 63"))
         // r60 device screenshot: Xvnc survived, the exe ran the full cap and the
         // app's VNC screen CONNECTED — but the probe cap expired, the probe exited
         // rc=0 and proot --kill-on-exit destroyed the working session mid-

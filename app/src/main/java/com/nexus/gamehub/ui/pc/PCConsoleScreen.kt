@@ -68,6 +68,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.Offset
+import kotlin.math.min
 
 /**
  * Live console for an experimental PC-runtime session. Shows the real argv, the environment
@@ -450,6 +454,27 @@ fun PCConsoleScreen(
             val bmp = vncBmp
             if (bmp != null) {
                 key(vncTick) {
+                    // ROUND-63 TOUCH FIX: the r44 tap handler mapped screen->guest
+                    // coordinates as if the frame FILLED the box, but the Image uses
+                    // ContentScale.Fit (letterboxed) — on a 19.5:9 phone the 16:9 guest
+                    // frame only occupies the middle band, so EVERY tap landed tens of
+                    // pixels above/below the real guest position ("touch is not
+                    // working" device screenshot: a Win32 dialog rendered, taps on OK
+                    // missed). Correct mapping: scale + letterbox offset. Also sends
+                    // press/move/release (drag) instead of a single click so scrollbars
+                    // and hover-following UI work; guest apps draw their own on-screen
+                    // pads INSIDE this frame (e.g. Limbo's SDL controls) — tapping them
+                    // directly is the gamepad input path.
+                    fun guestPoint(p: Offset): Pair<Int, Int> {
+                        val sx = size.width.toFloat()
+                        val sy = size.height.toFloat()
+                        val scale = min(sx / bmp.width, sy / bmp.height)
+                        val dx = (sx - bmp.width * scale) / 2f
+                        val dy = (sy - bmp.height * scale) / 2f
+                        val vx = (((p.x - dx) / scale).toInt()).coerceIn(0, bmp.width - 1)
+                        val vy = (((p.y - dy) / scale).toInt()).coerceIn(0, bmp.height - 1)
+                        return vx to vy
+                    }
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Windows display",
@@ -457,10 +482,22 @@ fun PCConsoleScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(bmp) {
-                                detectTapGestures { off ->
-                                    val vx = (off.x * bmp.width / size.width).toInt().coerceIn(0, bmp.width - 1)
-                                    val vy = (off.y * bmp.height / size.height).toInt().coerceIn(0, bmp.height - 1)
-                                    vncClient?.click(vx, vy)
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    var (vx0, vy0) = guestPoint(down.position)
+                                    vncClient?.pointer(vx0, vy0, true)
+                                    var last = down.position
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val c = ev.changes.firstOrNull() ?: break
+                                        if (c.pressed) {
+                                            last = c.position
+                                            val (vx, vy) = guestPoint(last)
+                                            vncClient?.pointer(vx, vy, true)
+                                        } else break
+                                    }
+                                    val (vx1, vy1) = guestPoint(last)
+                                    vncClient?.pointer(vx1, vy1, false)
                                 }
                             },
                     )
