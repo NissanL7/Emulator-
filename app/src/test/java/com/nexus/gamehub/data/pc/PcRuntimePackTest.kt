@@ -694,7 +694,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 59"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 60"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 90"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc starting..."))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("wineboot --init >/nexusrom/.nxboot.out 2>&1 &"))

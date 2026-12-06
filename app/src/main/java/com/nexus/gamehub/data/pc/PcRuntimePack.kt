@@ -290,7 +290,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 59 (app-side Xvnc log mirror + verdict persisted to nx-diag.txt; if this line is absent the installed APK predates round 59)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 60 (xkbcomp shim magic-byte FIX + app-side Xvnc log mirror + verdict in nx-diag.txt; if this line is absent the installed APK predates round 60)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -1169,30 +1169,59 @@ exec "${'$'}1" "${'$'}2"
                         if (n.endsWith("-lock") && (n.startsWith(".X") || n.startsWith(".tX"))) f.delete()
                     }
                 }
-                // ROUND-58: Xvnc spawns xkbcomp DIRECTLY by absolute path via /bin/sh —
+                // ROUND-58/60: Xvnc spawns xkbcomp DIRECTLY by absolute path via /bin/sh —
                 // the spawning shell is a NATIVE arm64 process, so box64's exec-hook
                 // cannot reroute it, and the x86_64 ELF's PT_INTERP
                 // (/lib64/ld-linux-x86-64.so.2) does not exist in the rootfs →
                 // "cannot execute: required file not found" → "XKB: Failed to compile
                 // keymap" → "Failed to activate virtual core keyboard" → Xvnc dies
-                // before serving (r57 device paste = the true display blocker all
-                // along; the r56 "socket OK after 1s" was the socket's brief life
-                // before the same fatal error). The kernel cannot exec the x86_64 ELF,
-                // but it CAN exec a #! script (binfmt_script): rename the real ELF to
-                // xkbcomp.bin and place a bash wrapper at the absolute path Xvnc
-                // spawns — bash → box64 → xkbcomp.bin. Host-side (app files dir) so
-                // it fixes ALREADY-IMPORTED packs; pc-runtime.yml ships the same
-                // wrapper so fresh packs come pre-shimmed (then this is a no-op).
+                // (r57 device paste). ROUND-60 FIX: the r58 shim NEVER APPLIED — its
+                // ELF check compared byte[0] against 'E', but ELF magic is
+                // 0x7F 'E' 'L' 'F', so the condition was always false and the raw ELF
+                // stayed in place (r59 screenshot via the app-read Xvnc log mirror:
+                // "sh: /usr/bin/xkbcomp: cannot execute: required file not found").
+                // Correct 4-byte magic check now; copy+delete fallback when rename
+                // fails; the wrapper is (re)written whenever the real ELF is in place
+                // (covers pack re-imports and partial previous shims). Host-side so
+                // ALREADY-IMPORTED packs are fixed; pc-runtime.yml ships the same
+                // wrapper so fresh packs come pre-shimmed.
                 runCatching {
                     components.rootfsPath?.let { rootfs ->
                         val xkbc = File(rootfs, "usr/bin/xkbcomp")
                         val real = File(rootfs, "usr/bin/xkbcomp.bin")
-                        if (xkbc.isFile && !real.exists()) {
-                            val head = xkbc.inputStream().use { s -> ByteArray(2).also { s.read(it) } }
-                            if (head.size == 2 && head[0] == 'E'.code.toByte() && head[1] == 'L'.code.toByte()) {
-                                if (xkbc.renameTo(real)) {
-                                    File(rootfs, "usr/bin/xkbcomp").writeText("#!/bin/bash\nexec /bin/box64 /usr/bin/xkbcomp.bin \"\$@\"\n")
-                                    File(rootfs, "usr/bin/xkbcomp").setExecutable(true, false)
+                        if (xkbc.isFile) {
+                            val head = ByteArray(4)
+                            val n = xkbc.inputStream().use { ins ->
+                                var off = 0
+                                while (off < 4) {
+                                    val r = ins.read(head, off, 4 - off)
+                                    if (r <= 0) break
+                                    off += r
+                                }
+                                off
+                            }
+                            val isElf = n == 4 && head[0] == 0x7F.toByte() &&
+                                head[1] == 'E'.code.toByte() && head[2] == 'L'.code.toByte() &&
+                                head[3] == 'F'.code.toByte()
+                            if (isElf && !real.exists()) {
+                                val moved = xkbc.renameTo(real) || runCatching {
+                                    xkbc.copyTo(real, overwrite = true)
+                                    xkbc.delete()
+                                    true
+                                }.getOrDefault(false)
+                                if (moved) real.setExecutable(true, false)
+                            }
+                            // The spawned absolute path must hold the wrapper whenever
+                            // the real ELF is shimmed away — overwrite a stale/raw file.
+                            if (real.exists()) {
+                                val alreadyWrapper = runCatching {
+                                    xkbc.inputStream().bufferedReader().use { r ->
+                                        r.readLine()?.startsWith("#!/bin/bash") == true
+                                    }
+                                }.getOrDefault(false)
+                                if (!alreadyWrapper) {
+                                    xkbc.writeText("#!/bin/bash\nexec /bin/box64 /usr/bin/xkbcomp.bin \"\$@\"\n")
+                                    xkbc.setExecutable(true, false)
                                 }
                             }
                         }
