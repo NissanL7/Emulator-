@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import com.nexus.gamehub.data.pc.PcSessionLauncher
 import com.nexus.gamehub.data.pc.PcVncClient
+import com.nexus.gamehub.data.pc.PcVncKeysyms
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.Dispatchers
@@ -557,13 +558,13 @@ fun PCConsoleScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val keys = listOf(
-                        "⏎" to PcVncClient.Keysyms.RETURN,
-                        "Esc" to PcVncClient.Keysyms.ESCAPE,
-                        "Tab" to PcVncClient.Keysyms.TAB,
-                        "←" to PcVncClient.Keysyms.LEFT,
-                        "↑" to PcVncClient.Keysyms.UP,
-                        "↓" to PcVncClient.Keysyms.DOWN,
-                        "→" to PcVncClient.Keysyms.RIGHT,
+                        "⏎" to PcVncKeysyms.RETURN,
+                        "Esc" to PcVncKeysyms.ESCAPE,
+                        "Tab" to PcVncKeysyms.TAB,
+                        "←" to PcVncKeysyms.LEFT,
+                        "↑" to PcVncKeysyms.UP,
+                        "↓" to PcVncKeysyms.DOWN,
+                        "→" to PcVncKeysyms.RIGHT,
                     )
                     keys.forEach { (label, sym) ->
                         TextButton(

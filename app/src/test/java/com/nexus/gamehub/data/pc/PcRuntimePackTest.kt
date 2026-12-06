@@ -633,13 +633,13 @@ class PcRuntimePackTest {
         assertEquals(100, ((released[2].toInt() and 0xFF) shl 8) or (released[3].toInt() and 0xFF))
         assertEquals(200, ((released[4].toInt() and 0xFF) shl 8) or (released[5].toInt() and 0xFF))
         // Round 64: KeyEvent framing (type 4, down-flag, BE keysym) for the key bar.
-        val kd = PcVncClient.keyEventBytes(PcVncClient.Keysyms.RETURN, true)
+        val kd = PcVncClient.keyEventBytes(PcVncKeysyms.RETURN, true)
         assertEquals(8, kd.size)
         assertEquals(4, kd[0].toInt())
         assertEquals(1, kd[1].toInt())
         assertEquals(0xFF, kd[4].toInt() and 0xFF)
         assertEquals(0x0D, kd[7].toInt() and 0xFF)
-        val ku = PcVncClient.keyEventBytes(PcVncClient.Keysyms.ESCAPE, false)
+        val ku = PcVncClient.keyEventBytes(PcVncKeysyms.ESCAPE, false)
         assertEquals(0, ku[1].toInt())
         assertEquals(0x1B, ku[7].toInt() and 0xFF)
     }
