@@ -91,6 +91,11 @@ jobs:
           # Broad error surface: every kotlinc "e: " line, not just legacy filenames.
           grep -a "^e: " combined.log | head -60 > fails.txt || true
           grep -aB2 -A10 "Compilation error" combined.log | head -120 >> fails.txt || true
+          # ROUND 70 LESSON: unit-test failures produce NO kotlinc lines — gradle only
+          # prints "com.pkg.Class > test name FAILED" + the exception — surface them,
+          # otherwise a failing test stays invisible (four green-by-simulation rounds).
+          grep -aE "> .*FAILED|^.*FAILED" gradle-output2.log | head -30 >> fails.txt || true
+          grep -aE "AssertionFailedError|ExceptionInInitializerError|NullPointerException|IllegalArgumentException|IllegalStateException" gradle-output2.log | head -30 >> fails.txt || true
           echo "===== failure context ====="
           cat fails.txt || true
           awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>900) line=substr(line,1,900); print "::error::" line }' fails.txt | awk 'NR<=25' || true
@@ -102,11 +107,13 @@ jobs:
           tail -c 200000 combined.log > ci-log.txt 2>/dev/null || true
           # The proot build (bundle step) fails BEFORE gradle — dump its log too.
           cat /tmp/proot-build.log >> ci-log.txt 2>/dev/null || true
-          # Publish via the contents API (the git commit+push path never landed:
-          # the checkout is a merge ref and HEAD:<branch> push goes non-fast-forward).
+          # Publish via the contents API. The old inline `-f content="$(base64 ...)"`
+          # form failed for big logs (the dump NEVER landed — r70) — build a JSON
+          # payload file and hand it to gh api via --input instead.
+          printf '{"message":"ci: android-ci log dump","content":"%s"}' \
+            "$(base64 -w0 ci-log.txt)" > ci-log-payload.json
           gh api --method PUT "repos/${{ github.repository }}/contents/ci-log.txt" \
-            -f message="ci: android-ci log dump" \
-            -f content="$(base64 -w0 ci-log.txt)" >/dev/null 2>&1 \
+            --input ci-log-payload.json >/dev/null 2>&1 \
             && echo "::notice::log dumped to ci-log.txt" || echo "::warning::log dump failed"
 
       - name: Upload APK artifact
