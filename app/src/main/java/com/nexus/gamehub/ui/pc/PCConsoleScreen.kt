@@ -142,7 +142,10 @@ fun PCConsoleScreen(
             return@LaunchedEffect
         }
         while (true) {
-            xvncSocketUp = PcSessionLauncher.xvncSocketFile(context).exists()
+            // round 75: stat() off the main thread (StrictMode disk discipline)
+            xvncSocketUp = withContext(Dispatchers.IO) {
+                PcSessionLauncher.xvncSocketFile(context).exists()
+            }
             if (xvncSocketUp) break
             delay(1000)
             xvncWaitSec++
@@ -170,18 +173,22 @@ fun PCConsoleScreen(
         while (session != null) {
             val dir = currentExePath?.let { File(it).parent }
             if (dir != null) {
-                xvncDiagExists = File(dir, "nx-diag.txt").exists()
-                val log = File(dir, ".xvnc.log")
-                xvncLogTail = if (log.isFile) runCatching {
-                    log.useLines { ls -> ls.toList().takeLast(10) }
-                }.getOrDefault(emptyList()) else emptyList()
-                // Round 64: ALSO mirror the chain log (.nxchain.out — the wine/exe
-                // output the probe captures). The guest app's OWN errors (installer
-                // failures, missing DLLs, blank-window causes) appear here LIVE —
-                // bounded tail read, the file can grow huge under box64 LOG.
-                chainLogTail = runCatching {
-                    tailLines(File(dir, ".nxchain.out"), 14)
-                }.getOrDefault(emptyList())
+                // round 75: the reads run on IO — they were on Main (file reads
+                // EVERY second on the UI thread).
+                withContext(Dispatchers.IO) {
+                    xvncDiagExists = File(dir, "nx-diag.txt").exists()
+                    val log = File(dir, ".xvnc.log")
+                    xvncLogTail = if (log.isFile) runCatching {
+                        log.useLines { ls -> ls.toList().takeLast(10) }
+                    }.getOrDefault(emptyList()) else emptyList()
+                    // Round 64: ALSO mirror the chain log (.nxchain.out — the wine/exe
+                    // output the probe captures). The guest app's OWN errors (installer
+                    // failures, missing DLLs, blank-window causes) appear here LIVE —
+                    // bounded tail read, the file can grow huge under box64 LOG.
+                    chainLogTail = runCatching {
+                        tailLines(File(dir, ".nxchain.out"), 14)
+                    }.getOrDefault(emptyList())
+                }
             }
             delay(1000)
         }

@@ -63,6 +63,53 @@ class PcVncClient(
     private var socket: Socket? = null
     private var out: DataOutputStream? = null
 
+    // ROUND 75 — THE INPUT FIX (device logs: "last input write error:
+    // NetworkOnMainThreadException" + "input written: 1 pointer events" despite a
+    // full trace of clicks): every UI-thread socket write THREW — Android kills
+    // network ops on the main thread and the runCatching swallowed it, so gestures
+    // and toolbar clicks never reached the X server. ALL input methods now ENQUEUE
+    // (thread-safe, non-blocking, main-thread-safe) and a dedicated WRITER thread
+    // owns every socket write — input works from any caller thread, forever.
+    private sealed class WriteOp {
+        class Bytes(val bytes: ByteArray, val countPointer: Boolean, val countKey: Boolean) : WriteOp()
+        class Sleep(val ms: Long) : WriteOp()
+    }
+
+    private val writeQueue = java.util.concurrent.LinkedBlockingQueue<WriteOp>()
+    @Volatile private var writerThread: Thread? = null
+
+    private fun enqueue(op: WriteOp) {
+        if (running) writeQueue.offer(op)
+    }
+
+    private fun startWriter() {
+        val t = Thread {
+            try {
+                while (running) {
+                    val op = writeQueue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    val o = out ?: continue
+                    when (op) {
+                        is WriteOp.Sleep -> runCatching { Thread.sleep(op.ms) }
+                        is WriteOp.Bytes -> synchronized(writeLock) {
+                            runCatching {
+                                o.write(op.bytes)
+                                o.flush()
+                                if (op.countPointer) sentPointerEvents++
+                                if (op.countKey) sentKeyEvents++
+                            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // interrupted/closed — the reader's finally handles teardown state
+            }
+        }
+        t.isDaemon = true
+        t.name = "nx-vnc-writer"
+        writerThread = t
+        t.start()
+    }
+
     fun start() {
         running = true
         Thread {
@@ -77,6 +124,7 @@ class PcVncClient(
                 val (w, h) = handshake(inp, o)
                 synchronized(writeLock) { clientToServer(o, w, h) }
                 isAlive = true
+                startWriter() // round 75: the writer owns every subsequent write
                 onReady(w, h)
                 while (running) {
                     when (inp.readUnsignedByte()) {
@@ -108,6 +156,7 @@ class PcVncClient(
             } finally {
                 running = false
                 isAlive = false
+                writeQueue.clear()
                 runCatching { socket?.close() }
                 socket = null
                 out = null
@@ -117,6 +166,7 @@ class PcVncClient(
 
     fun stop() {
         running = false
+        writeQueue.clear()
         runCatching { socket?.close() }
     }
 
@@ -126,62 +176,61 @@ class PcVncClient(
         pointer(x, y, false)
     }
 
-    /** Round 63: press/move/release — the overlay streams drags through this. */
+    /** Round 63: press/move/release — the overlay streams drags through this.
+     *  Round 75: enqueue-only (the writer thread owns the socket). */
     fun pointer(x: Int, y: Int, pressed: Boolean) {
-        synchronized(writeLock) {
-            val o = out ?: return
-            runCatching {
-                o.write(pointerEventBytes(x, y, pressed))
-                o.flush()
-                sentPointerEvents++
-            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
-        }
+        enqueue(
+            WriteOp.Bytes(
+                pointerEventBytes(x, y, pressed),
+                countPointer = true,
+                countKey = false,
+            ),
+        )
     }
 
     /**
      * Round 69: explicit button-mask pointer event — right/middle clicks and the
      * scroll wheel (buttons bit0=left, bit1=middle, bit2=right, bit3=wheel-up,
      * bit4=wheel-down; masks live in NxDesktop, ui.pc). A mask of 0 is a plain
-     * move/hover — the touchpad mode's cursor motion uses it.
+     * move/hover — the touchpad mode's cursor motion uses it. Round 75: enqueue-only.
      */
     fun pointerButtons(x: Int, y: Int, buttons: Int) {
-        synchronized(writeLock) {
-            val o = out ?: return
-            runCatching {
-                o.write(pointerEventBytesMask(x, y, buttons))
-                o.flush()
-                sentPointerEvents++
-            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
-        }
+        enqueue(
+            WriteOp.Bytes(
+                pointerEventBytesMask(x, y, buttons),
+                countPointer = true,
+                countKey = false,
+            ),
+        )
     }
 
     /** Round 69: full click of an arbitrary button-mask at guest coordinates.
-     *  Round 74: the press is held for [holdMs] before the release — a zero-length
+     *  Round 74/75: the press is held for [holdMs] before the release — a zero-length
      *  press can be dropped by X clients racing their event loops; 20 ms is
-     *  invisible to the user and visible to X. */
+     *  invisible to the user and visible to X. The hold happens on the WRITER thread
+     *  (the old main-thread Thread.sleep froze the UI and the write still threw). */
     fun clickButtons(x: Int, y: Int, buttons: Int, holdMs: Long = 20L) {
-        pointerButtons(x, y, buttons)
-        if (holdMs > 0) runCatching { Thread.sleep(holdMs) }
-        pointerButtons(x, y, 0)
+        enqueue(WriteOp.Bytes(pointerEventBytesMask(x, y, buttons), true, false))
+        if (holdMs > 0) enqueue(WriteOp.Sleep(holdMs))
+        enqueue(WriteOp.Bytes(pointerEventBytesMask(x, y, 0), false, false))
     }
 
     /** Round 69: one wheel step at guest coordinates (up = wheel-away). */
     fun scroll(x: Int, y: Int, up: Boolean) {
         val mask = if (up) 8 else 16
-        pointerButtons(x, y, mask)
-        pointerButtons(x, y, 0)
+        enqueue(WriteOp.Bytes(pointerEventBytesMask(x, y, mask), true, false))
+        enqueue(WriteOp.Bytes(pointerEventBytesMask(x, y, 0), false, false))
     }
 
     /** Round 64: guest keyboard — RFB KeyEvent (X keysym), press or release. */
     fun key(keysym: Int, pressed: Boolean) {
-        synchronized(writeLock) {
-            val o = out ?: return
-            runCatching {
-                o.write(keyEventBytes(keysym, pressed))
-                o.flush()
-                sentKeyEvents++
-            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
-        }
+        enqueue(
+            WriteOp.Bytes(
+                keyEventBytes(keysym, pressed),
+                countPointer = false,
+                countKey = true,
+            ),
+        )
     }
 
     private fun sendPointer(x: Int, y: Int, pressed: Boolean) = pointer(x, y, pressed)

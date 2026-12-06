@@ -345,11 +345,12 @@ fun PCDesktopScreen(
         )
     }
 
-    /** Round 74: a real DOUBLE CLICK — what opens icons inside the explorer. */
+    /** Round 74: a real DOUBLE CLICK — what opens icons inside the explorer.
+     *  Round 75: fully queued — the writer thread serializes the two press/hold/
+     *  release cycles (no main-thread sleep; X counts two quick clicks as DBLCLK). */
     fun sendDoubleClick() {
         val (gx, gy) = guestCursor()
         vncClient?.clickButtons(gx, gy, NxDesktop.MASK_LEFT, TouchpadMouse.CLICK_HOLD_MS)
-        runCatching { Thread.sleep(TouchpadMouse.DOUBLE_CLICK_GAP_MS) }
         vncClient?.clickButtons(gx, gy, NxDesktop.MASK_LEFT, TouchpadMouse.CLICK_HOLD_MS)
         nxTrace("double-click @ $gx,$gy")
     }
@@ -474,7 +475,10 @@ fun PCDesktopScreen(
             return@LaunchedEffect
         }
         while (true) {
-            xvncSocketUp = PcSessionLauncher.xvncSocketFile(context).exists()
+            // round 75: stat() off the main thread (StrictMode disk discipline)
+            xvncSocketUp = withContext(Dispatchers.IO) {
+                PcSessionLauncher.xvncSocketFile(context).exists()
+            }
             if (xvncSocketUp) break
             delay(1000)
             xvncWaitSec++
@@ -590,15 +594,19 @@ fun PCDesktopScreen(
     }
 
     // Live app-read log mirrors (r59/r64 trick): /nexusrom IS roms/pc on the host fs.
+    // Round 75: the reads run on IO — they were on Main (up-to-32KB file reads EVERY
+    // second on the UI thread).
     LaunchedEffect(session != null) {
         while (session != null) {
             val dir = File(context.filesDir, "roms/pc")
-            xvncLogTail = runCatching {
-                tailLines(File(dir, ".xvnc.log"), 10)
-            }.getOrDefault(emptyList())
-            chainLogTail = runCatching {
-                tailLines(File(dir, ".nxchain.out"), 14)
-            }.getOrDefault(emptyList())
+            withContext(Dispatchers.IO) {
+                xvncLogTail = runCatching {
+                    tailLines(File(dir, ".xvnc.log"), 10)
+                }.getOrDefault(emptyList())
+                chainLogTail = runCatching {
+                    tailLines(File(dir, ".nxchain.out"), 14)
+                }.getOrDefault(emptyList())
+            }
             delay(1000)
         }
     }

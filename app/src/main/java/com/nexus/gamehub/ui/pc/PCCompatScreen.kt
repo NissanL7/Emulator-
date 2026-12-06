@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,7 +78,15 @@ fun PCCompatScreen(
     // ---- Experimental runtime pack state ----
     var packVersion by remember { mutableStateOf(0) }
     val packComponents = remember(packVersion) { container.pcRuntimeInstaller.installed() }
-    val packStats = remember(packVersion) { container.pcRuntimeInstaller.packStats() }
+    // Round 75: packStats() walks the ENTIRE pack (rootfs = thousands of files,
+    // potentially GBs) — it ran during COMPOSITION on the main thread and froze the
+    // screen on every entry. Measured off-thread; the value streams in.
+    var packStats by remember(packVersion) { mutableStateOf<Pair<Long, Int>?>(null) }
+    LaunchedEffect(packVersion) {
+        packStats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            container.pcRuntimeInstaller.packStats()
+        }
+    }
         var packStatusText by remember { mutableStateOf("") }
     var packStatusOk by remember { mutableStateOf<Boolean?>(null) }
     var packStatusWarn by remember { mutableStateOf(false) }

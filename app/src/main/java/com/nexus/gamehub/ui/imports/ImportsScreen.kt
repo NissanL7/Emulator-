@@ -78,7 +78,14 @@ fun ImportsScreen(
     var storage by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     fun refreshStorage() {
-        storage = container.gameRepository.dirSizes()
+        // Round 75: dirSizes() walks roms/covers/saves/screenshots (the whole game
+        // library, potentially GBs) — it ran during COMPOSITION on the main thread.
+        // Measured off-thread; the value streams in.
+        scope.launch {
+            storage = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                container.gameRepository.dirSizes()
+            }
+        }
     }
 
     remember { refreshStorage(); 0 } // initial fill
