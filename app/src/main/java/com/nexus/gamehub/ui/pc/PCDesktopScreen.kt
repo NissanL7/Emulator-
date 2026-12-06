@@ -512,14 +512,16 @@ fun PCDesktopScreen(
         }
     }
 
+    // Round 70: expose the display-stream truth — a dead/reconnecting stream is never
+    // shown as a READY desktop (r69 bug: frozen frame + moving local dot). Local copy:
+    // smart casts are impossible on delegated state properties.
+    val vncNow = vncClient
     val stateText = when {
         exitCode != null -> "desktop exited (code $exitCode)"
         session == null && errorText != null -> "could not start"
         session == null -> "booting the PC…"
         !xvncSocketUp -> "X server starting… (${xvncWaitSec}s)"
-        // Round 70: expose the display-stream truth — a dead/reconnecting stream is
-        // never shown as a READY desktop (r69 bug: frozen frame + moving local dot).
-        vncClient == null || !vncClient.isAlive ->
+        vncNow == null || !vncNow.isAlive ->
             "display connecting…" + (if (reconnects > 0) " (reconnect #$reconnects)" else "")
         vncBmp == null -> "display ready — syncing…"
         else -> "desktop READY"
