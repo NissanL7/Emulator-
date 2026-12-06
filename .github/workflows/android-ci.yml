@@ -96,6 +96,9 @@ jobs:
           # otherwise a failing test stays invisible (four green-by-simulation rounds).
           grep -aE "> .*FAILED|^.*FAILED" gradle-output2.log | head -30 >> fails.txt || true
           grep -aE "AssertionFailedError|ExceptionInInitializerError|NullPointerException|IllegalArgumentException|IllegalStateException" gradle-output2.log | head -30 >> fails.txt || true
+          # The console does NOT print the exception text (default testLogging) — it is
+          # in the JUnit XML; surface the failure message attribute too.
+          grep -aoE '<failure[^>]{0,700}' app/build/test-results/testDebugUnitTest/TEST-*.xml 2>/dev/null | head -20 >> fails.txt || true
           echo "===== failure context ====="
           cat fails.txt || true
           awk '{ line=$0; gsub(/"/, "\x27", line); if (length(line)>900) line=substr(line,1,900); print "::error::" line }' fails.txt | awk 'NR<=25' || true
@@ -103,6 +106,10 @@ jobs:
       - name: Dump full log into repo
         if: failure()
         continue-on-error: true
+        env:
+          # THE REASON THE DUMP NEVER LANDED (r70): gh api ran UNAUTHENTICATED here —
+          # no GH_TOKEN env — while the release step sets it. 401 -> "log dump failed".
+          GH_TOKEN: ${{ github.token }}
         run: |
           tail -c 200000 combined.log > ci-log.txt 2>/dev/null || true
           # The proot build (bundle step) fails BEFORE gradle — dump its log too.
