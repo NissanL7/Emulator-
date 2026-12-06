@@ -58,14 +58,14 @@ class NxDesktopTest {
     @Test
     fun `key event framing for sticky modifiers`() {
         val down = PcVncClient.keyEventBytes(PcVncKeysyms.SUPER_L, true)
-        assertEquals(0x00, down[4])
-        assertEquals(0x00, down[5])
-        assertEquals(0xFF.toByte(), down[6])
-        assertEquals(0xEB.toByte(), down[7])
-        assertEquals(1, down[1])
+        assertEquals(0x00, down[4].toInt() and 0xFF)
+        assertEquals(0x00, down[5].toInt() and 0xFF)
+        assertEquals(0xFF, down[6].toInt() and 0xFF)
+        assertEquals(0xEB, down[7].toInt() and 0xFF)
+        assertEquals(1, down[1].toInt() and 0xFF)
         val up = PcVncClient.keyEventBytes(PcVncKeysyms.CONTROL_L, false)
-        assertEquals(0xE3.toByte(), up[7])
-        assertEquals(0, up[1])
+        assertEquals(0xE3, up[7].toInt() and 0xFF)
+        assertEquals(0, up[1].toInt() and 0xFF)
     }
 
     @Test
