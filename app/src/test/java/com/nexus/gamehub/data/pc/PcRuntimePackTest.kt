@@ -683,16 +683,25 @@ class PcRuntimePackTest {
     }
 
     @Test
-    fun `xvnc gets a 90 second window, marks its build, and diagnoses post-chain`() {
-        // Round-50 paste: Xvnc under box64 dynarec initializes slowly. Round 53/55
-        // pastes: the console lost the display section AND the run used a stale APK
-        // (no diag re-stream, no FINAL VERDICT) — so the probe now (a) prints a
-        // probe-build marker first line so a stale install is instantly visible,
-        // (b) waits up to 90s with progress lines, (c) rewrites nx-diag.txt AFTER
-        // the chain with the socket end-state + full Xvnc log and re-streams it.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 56"))
+    fun `serializes wineboot before the target, preflights wow64 files, and appends post-chain diagnostics`() {
+        // r56 device paste: the target died "init_wow64 could not load wow64.dll
+        // c0000135" rc=53 while wineboot was mid-flight — wine 9.3 loads the LITERAL
+        // file C:\windows\system32\wow64.dll (absolute-path loads have NO builtin
+        // fallback, loader.c find_dll_file) and a fresh/re-imported prefix lacks it.
+        // The probe must (a) mark its build, (b) run wineboot --init to completion
+        // BEFORE the target, (c) copy the 64-bit wow64 set into the prefix's REAL
+        // system32 (drive_c), (d) APPEND post-chain diagnostics (r56 overwrote the
+        // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
+        // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
+        // window + progress lines.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 57"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 90"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc starting..."))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("wineboot --init >/nexusrom/.nxboot.out 2>&1 &"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("drive_c/windows/system32"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("no builtin fallback"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("} >> /nexusrom/nx-diag.txt 2>/dev/null"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("jobs -l"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("nx-diag.txt"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("post-chain"))
     }

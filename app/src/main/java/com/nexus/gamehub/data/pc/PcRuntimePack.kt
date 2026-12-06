@@ -290,7 +290,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 56 (Xvnc socket-wait 90s + nx-diag.txt; if this line is absent the installed APK predates round 56)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 57 (serialized wineboot --init + wow64 pre-flight copy + nx-diag append; if this line is absent the installed APK predates round 57)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -387,6 +387,7 @@ if [ -n "${'$'}3" ]; then
             export DISPLAY NXVNC
           fi ;;
       esac
+      XVNCPORTRC=2
       echo "[nxprobe] display| DISPLAY=${'$'}DISPLAY - GUI windows open on the X server app (probe cap ${'$'}((CAP*2))s)"
       # Round 43 XDIAG: the round-42 device paste showed winex11.drv LOADED and
       # IMMEDIATELY UNLOADED (null-driver fallback -> nodrv_CreateWindow) even with
@@ -414,7 +415,9 @@ if [ -n "${'$'}3" ]; then
         if [ -S /tmp/.X11-unix/X0 ]; then
           XVNCSTATE="socket-ok-after-${'$'}XVNCWAIT s"
           echo "[nxprobe] display| Xvnc socket OK after ${'$'}XVNCWAIT s - tap the display icon in the console top bar to open the screen"
+          XVNCPORTRC=1
           if exec 3<>"/dev/tcp/127.0.0.1/5900" 2>/nexusrom/.xtcp.err; then
+            XVNCPORTRC=0
             echo "[nxprobe] display| VNC port 5900 OPEN (the app's display screen can connect)"
             exec 3<&-
           else
@@ -471,6 +474,69 @@ if [ -n "${'$'}3" ]; then
       fi
       ;;
   esac
+  # Round 57 SERIALIZE + WOW64 PREFLIGHT — root cause of the r56-paste rc=53:
+  # wine 9.3's init_wow64 loads the LITERAL file C:\windows\system32\wow64.dll and
+  # absolute-path loads have NO builtin fallback (loader.c find_dll_file ->
+  # open_dll_file -> STATUS_DLL_NOT_FOUND on a missing file). That file is a
+  # prefix fake-dll created by wineboot's INF phase, which a fresh/re-imported
+  # prefix lacks -> the target dies "init_wow64 could not load wow64.dll
+  # c0000135" before any exe code runs (r56 device paste, tick=3). Fix: run
+  # wineboot --init to completion FIRST (creates drive_c + registries), then
+  # copy the 64-bit wow64 loader set from the pack into the prefix's REAL
+  # system32 (dosdevices/c: -> ../drive_c) via cat > dst (the only guaranteed
+  # write pattern in this guest; guest rm/mkdir/cp can be bionic and unrunnable).
+  # Later sessions skip the boot once wow64.dll is in place (fast path).
+  BOOTRC=skipped
+  if [ -s /wineprefix/drive_c/windows/system32/wow64.dll ]; then
+    echo "[nxprobe] boot| prefix already has system32/wow64.dll - skipping the serialized boot (fast path)"
+  else
+    BOOTCAP=180
+    echo "[nxprobe] boot| running wineboot --init to completion BEFORE the target (cap ${'$'}BOOTCAP s) - init_wow64 needs real prefix files"
+    "${'$'}3" "${'$'}1" wineboot --init >/nexusrom/.nxboot.out 2>&1 &
+    BOOTPID=${'$'}!
+    BOOTALIVE=1
+    SECONDS=0
+    BOOTCK=0
+    while :; do
+      RUNNING=0
+      jobs -l >/nexusrom/.nxjobs 2>&1
+      while IFS= read -r JL; do
+        case "${'$'}JL" in *" ${'$'}BOOTPID "*Running*) RUNNING=1;; esac
+      done </nexusrom/.nxjobs
+      if [ "${'$'}RUNNING" = 0 ]; then BOOTALIVE=0; break; fi
+      [ "${'$'}SECONDS" -ge "${'$'}BOOTCAP" ] && break
+      BOOTCK=${'$'}((BOOTCK+1))
+      if [ ${'$'}((BOOTCK % 15)) = 0 ]; then echo "[nxprobe] boot| still booting (${'$'}SECONDS s) - first init compiles a lot of code under box64"; fi
+      S0=${'$'}SECONDS
+      while [ ${'$'}((SECONDS-S0)) -lt 2 ]; do :; done
+    done
+    if [ "${'$'}BOOTALIVE" = 0 ]; then
+      wait "${'$'}BOOTPID"; BOOTRC=${'$'}?
+      echo "[nxprobe] boot| wineboot --init rc=${'$'}BOOTRC in ${'$'}SECONDS s"
+    else
+      BOOTRC=TIMEOUT-after-${'$'}BOOTCAP s
+      echo "[nxprobe] boot| wineboot --init STILL RUNNING after ${'$'}BOOTCAP s - continuing anyway (the target's auto-boot waits on the same boot event)"
+    fi
+    echo "[nxprobe] boot| boot log KEY lines:"
+    keys /nexusrom/.nxboot.out
+  fi
+  SYS32=/wineprefix/drive_c/windows/system32
+  if [ ! -d "${'$'}SYS32" ]; then
+    command -v mkdir >/dev/null 2>&1 && mkdir -p "${'$'}SYS32" 2>/dev/null
+  fi
+  for FN in wow64.dll wow64cpu.dll ntdll.dll kernel32.dll; do
+    if [ -s "${'$'}SYS32/${'$'}FN" ]; then
+      echo "[nxprobe] wow64| prefix system32/${'$'}FN PRESENT"
+    elif [ -s "${'$'}{1%/*}/../lib/wine/x86_64-windows/${'$'}FN" ]; then
+      if cat "${'$'}{1%/*}/../lib/wine/x86_64-windows/${'$'}FN" > "${'$'}SYS32/${'$'}FN" 2>/dev/null && [ -s "${'$'}SYS32/${'$'}FN" ]; then
+        echo "[nxprobe] wow64| prefix system32/${'$'}FN copied from pack - init_wow64 needs a REAL file (no builtin fallback)"
+      else
+        echo "[nxprobe] wow64| prefix system32/${'$'}FN COPY FAILED - drive_c/windows/system32 may not exist yet (see boot| lines)"
+      fi
+    else
+      echo "[nxprobe] wow64| pack x86_64-windows/${'$'}FN MISSING - re-import NexusPCRuntimePack.zip"
+    fi
+  done
   echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
   "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &
   CHPID=${'$'}!
@@ -487,10 +553,13 @@ if [ -n "${'$'}3" ]; then
       while IFS= read -r L <&3 || [ -n "${'$'}L" ]; do [ -n "${'$'}L" ] && echo "[nxprobe] chain| ${'$'}L"; done
     fi
     RUNNING=0
-    jobs > /nexusrom/.nxjobs 2>&1
+    jobs -l >/nexusrom/.nxjobs 2>&1
     while IFS= read -r JL; do
-      case "${'$'}JL" in *Running*) RUNNING=1;; esac
+      case "${'$'}JL" in *" ${'$'}CHPID "*Running*) RUNNING=1;; esac
     done < /nexusrom/.nxjobs
+    # Round 57: PID-scoped scan — a plain *Running* match latches onto the Xvnc
+    # background job and would HIDE a real chain exit once Xvnc survives (r56
+    # paste only detected CHAIN-EXIT because Xvnc had already died).
     if [ "${'$'}RUNNING" = 0 ]; then ALIVE=0; break; fi
     TICKS=${'$'}((TICKS+1))
     echo "[nxprobe] tick=${'$'}TICKS chain-alive pid=${'$'}CHPID"
@@ -504,9 +573,9 @@ if [ -n "${'$'}3" ]; then
     echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (126/127=exec-level, 1/133=guest exit code, 139=segv, 143=killed)"
   else
     RUNNING=0
-    jobs > /nexusrom/.nxjobs 2>&1
+    jobs -l >/nexusrom/.nxjobs 2>&1
     while IFS= read -r JL; do
-      case "${'$'}JL" in *Running*) RUNNING=1;; esac
+      case "${'$'}JL" in *" ${'$'}CHPID "*Running*) RUNNING=1;; esac
     done < /nexusrom/.nxjobs
     if [ "${'$'}RUNNING" = 1 ]; then
       echo "[nxprobe] CHAIN-STILL-RUNNING after ${'$'}((CAP*2))s — treat as LAUNCH SUCCESS (the app keeps running; with DISPLAY set, open the X server app to see its window; closing the session stops it)"
@@ -547,13 +616,23 @@ if [ -n "${'$'}3" ]; then
   # c0000135' (device round 46, rc=53) names kernel32 - answer WHERE it is missing:
   echo "[nxprobe] wow64| pack x86_64 kernel32.dll: ${'$'}([ -s "${'$'}WINEDIR/../lib/wine/x86_64-windows/kernel32.dll" ] && echo PRESENT || echo MISSING)"
   echo "[nxprobe] wow64| pack i386 kernel32.dll: ${'$'}([ -s "${'$'}WINEDIR/../lib/wine/i386-windows/kernel32.dll" ] && echo PRESENT || echo MISSING)"
-  echo "[nxprobe] wow64| prefix system32 kernel32.dll: ${'$'}([ -s /wineprefix/windows/system32/kernel32.dll ] && echo PRESENT || echo MISSING)"
-  echo "[nxprobe] wow64| prefix syswow64 kernel32.dll: ${'$'}([ -s /wineprefix/windows/syswow64/kernel32.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64| prefix system32 kernel32.dll (legacy check path /wineprefix/windows/...): ${'$'}([ -s /wineprefix/windows/system32/kernel32.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64| prefix syswow64 kernel32.dll (legacy check path): ${'$'}([ -s /wineprefix/windows/syswow64/kernel32.dll ] && echo PRESENT || echo MISSING)"
   echo "[nxprobe] wow64| prefix dosdevices: ${'$'}([ -d /wineprefix/dosdevices ] && echo present || echo missing)"
+  # Round 57: the checks above probe the WRONG path — C:\ maps to
+  # /wineprefix/drive_c (dosdevices/c: -> ../drive_c), so /wineprefix/windows/...
+  # never exists and every prefix DLL read MISSING regardless of real state.
+  # Report the REAL system32 state, incl. the wow64 loader set init_wow64 needs.
+  echo "[nxprobe] wow64| REAL C:\\windows\\system32 = /wineprefix/drive_c/windows/system32:"
+  echo "[nxprobe] wow64|   drive_c system32 kernel32.dll: ${'$'}([ -s /wineprefix/drive_c/windows/system32/kernel32.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64|   drive_c system32 wow64.dll: ${'$'}([ -s /wineprefix/drive_c/windows/system32/wow64.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64|   drive_c system32 wow64cpu.dll: ${'$'}([ -s /wineprefix/drive_c/windows/system32/wow64cpu.dll ] && echo PRESENT || echo MISSING)"
+  echo "[nxprobe] wow64|   pack x86_64 wow64.dll: ${'$'}([ -s "${'$'}WINEDIR/../lib/wine/x86_64-windows/wow64.dll" ] && echo PRESENT || echo MISSING)"
   if [ "${'$'}RC" = 53 ]; then
-    echo "[nxprobe] wow64| rc=53 + kernel32 c0000135 = a kernel32.dll the wow64 loader needed was NOT loadable:"
-    echo "[nxprobe] wow64|   prefix syswow64 MISSING above = the prefix's wine.inf DLL install did not complete -> reset the prefix (re-import the pack wipes it) and relaunch"
-    echo "[nxprobe] wow64|   pack i386 MISSING = the import lacks the 32-bit DLL set -> re-download NexusFullRuntimePack.zip and re-import"
+    echo "[nxprobe] wow64| rc=53 c0000135 = a DLL the loader needed was NOT loadable. wine 9.3 init_wow64 loads the LITERAL file C:\\windows\\system32\\wow64.dll - absolute-path loads have NO builtin fallback; the 64-bit set must be REAL files in the prefix's system32:"
+    echo "[nxprobe] wow64|   drive_c system32 wow64.dll MISSING = the pre-flight copy step could not populate it (see the boot|/wow64| lines above for the copy result and boot log)"
+    echo "[nxprobe] wow64|   pack x86_64 wow64.dll MISSING = the import lacks the wow64 loader set -> re-download NexusPCRuntimePack.zip and re-import"
+    echo "[nxprobe] wow64|   i386-side failures name i386 DLLs - those load from pack lib/wine/i386-windows (syswow64)"
   fi
   echo "[nxprobe] BOX64_LD_LIBRARY_PATH=${'$'}BOX64_LD_LIBRARY_PATH"
   # KEY lines + verdict LAST — the console end must carry the smoking guns no
@@ -564,13 +643,26 @@ if [ -n "${'$'}3" ]; then
   # authoritative final state: was Xvnc's socket present when everything ended,
   # and Xvnc's complete startup log (survives every paste truncation: the file
   # also persists at roms/pc/nx-diag.txt on the HOST filesystem).
+  # Round 57: APPEND to the wait-time diagnostics — r56 OVERWROTE nx-diag.txt
+  # here, destroying the Xvnc log the wait section had captured ("Xvnc log
+  # (none)" in the r56 paste). Also separate DURING-RUN truth (XVNCSTATE +
+  # port result, captured while Xvnc was freshly up) from AT-DIAG state: a
+  # socket that vanished by diag time may just mean Xvnc stopped after the
+  # chain exited — never read the end-state as "never started".
+  XVNCJOBS=not-running
+  jobs -l >/nexusrom/.nxjobs 2>&1
+  while IFS= read -r JL; do
+    case "${'$'}JL" in *Running*Xvnc*|*Xvnc*Running*) XVNCJOBS=still-running;; esac
+  done </nexusrom/.nxjobs
   {
-    echo "=== NexusGameHub display diagnostics (round 56, post-chain) ==="
+    echo "=== NexusGameHub display diagnostics (round 57, post-chain) ==="
     echo "DISPLAY=${'$'}DISPLAY NXVNC=${'$'}NXVNC"
-    echo "socket /tmp/.X11-unix/X0 at chain exit: $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT - Xvnc was alive || echo MISSING - Xvnc never started or died)"
+    echo "DURING-RUN: ${'$'}XVNCSTATE; VNC port 5900: $([ "${'$'}XVNCPORTRC" = 0 ] && echo OPEN || echo closed-or-unchecked)"
+    echo "AT DIAG TIME: socket $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT || echo MISSING); Xvnc job ${'$'}XVNCJOBS; .xvnc.log $([ -e /nexusrom/.xvnc.log ] && echo exists || echo ABSENT)"
+    echo "boot step: ${'$'}BOOTRC"
     echo "--- Xvnc log (full) ---"
     cat /nexusrom/.xvnc.log 2>/dev/null || echo "(none)"
-  } > /nexusrom/nx-diag.txt 2>/dev/null
+  } >> /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] diag| persisted display diagnostics follow:"
   dump /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] ===== FINAL VERDICT: rc=${'$'}RC (126/127=exec-level, 1/133=guest exit, 139=segv, 143=killed; no rc here = still running) ====="
