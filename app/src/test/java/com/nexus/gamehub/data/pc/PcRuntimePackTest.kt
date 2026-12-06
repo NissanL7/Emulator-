@@ -610,9 +610,9 @@ class PcRuntimePackTest {
         assertEquals(1, rx); assertEquals(2, ry); assertEquals(2, rw); assertEquals(1, rh)
         // LE B,G,R,X -> ARGB: (0x10,0x20,0x30) -> 0xFF302010 (hex compare: Int literals overflow)
         assertEquals("FF302010", "%08X".format(rects[0][0])); assertEquals("FF605040", "%08X".format(rects[0][1]))
-        // client bytes: version(12) + None(1) + ClientInit(1) + pixfmt(20) + encodings(12:
-        // hdr+count+RAW+cursorpos, round 70) + full req(10) = 56
-        assertEquals(56, outB.size())
+        // client bytes: version(12) + None(1) + ClientInit(1) + pixfmt(20) + encodings(16:
+        // hdr+count+RAW+RichCursor+cursorpos, round 73) + full req(10) = 60
+        assertEquals(60, outB.size())
         assertEquals(1, outB.toByteArray()[12].toInt())
     }
 
@@ -738,7 +738,10 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 71"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 73"))
+        // Round 73: Xvnc runs with full protocol logging — .xvnc.log carries the
+        // server-side SetEncodings/PointerEvent truth for input diagnosis.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-Log \"*:stderr:100\""))
         // Round 71: the app menu can launch programs INSIDE the running desktop
         // (Task Manager / Active Windows) via the .nxrun command file that the
         // stay-open loop polls every tick.
