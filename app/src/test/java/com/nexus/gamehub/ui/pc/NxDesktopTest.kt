@@ -163,11 +163,12 @@ class NxDesktopTest {
         // first encoding: RAW = 0x00000000
         assertEquals(0, b[24].toInt()); assertEquals(0, b[25].toInt())
         assertEquals(0, b[26].toInt()); assertEquals(0, b[27].toInt())
-        // second encoding: cursor position -223 = 0xFFFFFF21 (big-endian)
-        assertEquals(0xFF, b[28].toInt() and 0xFF)
-        assertEquals(0xFF, b[29].toInt() and 0xFF)
-        assertEquals(0xFF, b[30].toInt() and 0xFF)
-        assertEquals(0x21, b[31].toInt() and 0xFF)
+        // second encoding: TigerVNC cursor position 0x574d5666 (big-endian 57 4d 56 66).
+        // Round 72: the r70 "-223" guess was DesktopSize — feedback never existed.
+        assertEquals(0x57, b[28].toInt() and 0xFF)
+        assertEquals(0x4d, b[29].toInt() and 0xFF)
+        assertEquals(0x56, b[30].toInt() and 0xFF)
+        assertEquals(0x66, b[31].toInt() and 0xFF)
     }
 
     @Test
@@ -204,6 +205,36 @@ class NxDesktopTest {
         // literal is a LONG — boxed Long vs Int never equals (r64 lesson class).
         // Normalize through toInt() — the r64 test used "%08X".format for this.
         assertEquals(0xFF332211L.toInt(), rect?.second?.get(0))
+    }
+
+    @Test
+    fun `readFrameUpdate ignores DesktopSize and LastRect without desync`() {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeByte(0); d.writeByte(0); d.writeShort(3)
+            // DesktopSize (-223): header only, no payload — must be IGNORED (r70
+            // misreported it as a cursor position)
+            d.writeShort(0); d.writeShort(0); d.writeShort(800); d.writeShort(480)
+            d.writeInt(-223)
+            // LastRect (-224): header only, no payload
+            d.writeShort(0); d.writeShort(0); d.writeShort(0); d.writeShort(0)
+            d.writeInt(-224)
+            // cursor position: x/y = the REAL pointer, zero payload
+            d.writeShort(900); d.writeShort(40)
+            d.writeShort(0); d.writeShort(0)
+            d.writeInt(PcVncClient.CURSOR_POS_ENCODING)
+        }
+        var cursor: Pair<Int, Int>? = null
+        var rects = 0
+        val inS = java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray()))
+        assertEquals(0, inS.readUnsignedByte())
+        PcVncClient.readFrameUpdate(
+            inS,
+            { _, _, _, _, _ -> rects++ },
+            { x, y -> cursor = x to y },
+        )
+        assertEquals(0, rects)
+        assertEquals(900 to 40, cursor)
     }
 
     @Test

@@ -9,7 +9,7 @@ import java.util.Locale
  * host-side helpers. NO Android imports — everything here runs in plain JVM tests.
  */
 object NxDesktop {
-    const val ROUND = 71
+    const val ROUND = 72
 
     // RFB PointerEvent button-mask bits (the spec's bits 0..4 — unit-tested byte framing
     // in NxDesktopTest): bit0=left, bit1=middle, bit2=right, bit3=wheel-up, bit4=wheel-down.

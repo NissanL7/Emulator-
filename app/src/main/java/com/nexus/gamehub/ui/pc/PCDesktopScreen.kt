@@ -238,13 +238,20 @@ fun PCDesktopScreen(
     var vncStatus by remember { mutableStateOf("") }
     var cursorGuest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var touchpadMouse by remember { mutableStateOf<TouchpadMouse?>(null) }
-    // Round 70 INPUT-TRUTH layer: the -223 cursor-position feedback tells us where the
+    // Round 70 INPUT-TRUTH layer: cursor-position feedback tells us where the
     // REAL guest pointer is, whether our pointer events actually move it, and lets the
     // touchpad cursor snap to it (so taps always land where the visible arrow is).
+    // Round 72: the encoding is TigerVNC's 0x574d5666 (the r70 -223 guess was
+    // DesktopSize — feedback never existed, the model drifted from the arrow).
     var guestReal by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var cursorFeedback by remember { mutableStateOf(0) }
     var reconnects by remember { mutableStateOf(0) }
     var streamAttemptMs by remember { mutableStateOf(0L) }
+    // True while a finger is actively driving the pointer (drags send relative
+    // moves from the model) — cursor-position reports are applied to the model
+    // only OUTSIDE a drag, so async reports never fight the in-flight deltas.
+    // AtomicBoolean: written on the UI thread, read on the VNC reader thread.
+    val inputDragging = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     // ---- Winlator-style input ----
     var mouseMode by remember { mutableStateOf("touchpad") }
@@ -471,6 +478,13 @@ fun PCDesktopScreen(
                     onCursorPosition = { gx, gy ->
                         cursorFeedback++
                         guestReal = gx to gy
+                        // Continuous sync (round 72): outside a drag, the touchpad
+                        // model CHASES the real pointer — the dot and the PC's arrow
+                        // can never drift apart, and taps land under the arrow.
+                        if (!inputDragging.get()) {
+                            touchpadMouse?.teleport(gx, gy)
+                            cursorGuest = gx to gy
+                        }
                     },
                     onStatus = { vncStatus = it },
                 )
@@ -626,6 +640,7 @@ fun PCDesktopScreen(
                         // Classic r63 mode: the finger IS the pointer (press/move/release).
                         awaitEachGesture {
                             val down = awaitFirstDown()
+                            inputDragging.set(true)
                             val (vx0, vy0) = guestPoint(down.position)
                             cursorGuest = vx0 to vy0
                             touchpadMouse?.teleport(vx0, vy0)
@@ -644,6 +659,7 @@ fun PCDesktopScreen(
                             }
                             val (vx1, vy1) = guestPoint(last)
                             cursorGuest = vx1 to vy1
+                            inputDragging.set(false)
                             vncClient?.pointer(vx1, vy1, false)
                         }
                     } else {
@@ -668,6 +684,7 @@ fun PCDesktopScreen(
                             }
                             vncClient?.pointerButtons(tp.x, tp.y, 0)
                             val t0 = down.uptimeMillis
+                            inputDragging.set(true)
                             var lastT = t0
                             var prev = down.position
                             var moved = 0f
@@ -679,6 +696,7 @@ fun PCDesktopScreen(
                                 val pressed = ev.changes.filter { it.pressed }
                                 if (pressed.isEmpty()) {
                                     lastT = ev.changes.firstOrNull()?.uptimeMillis ?: t0
+                                    inputDragging.set(false)
                                     break
                                 }
                                 lastT = pressed.first().uptimeMillis
@@ -1316,11 +1334,25 @@ fun PCDesktopScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(
-                            "guest pointer feedback (-223): $cursorFeedback updates" +
+                            "guest pointer feedback (0x574d5666): $cursorFeedback updates" +
                                 (guestReal?.let { " · real cursor at (${it.first}, ${it.second})" }
                                     ?: " · none yet (server may not report it)"),
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        // Round 72: the definitive on-device sync diagnosis — the
+                        // touchpad model vs where the server says the pointer REALLY is.
+                        guestReal?.let { (rx, ry) ->
+                            val tp = touchpadMouse
+                            if (tp != null) {
+                                val off = kotlin.math.abs(tp.x - rx) + kotlin.math.abs(tp.y - ry)
+                                Text(
+                                    "cursor sync: app model (${tp.x}, ${tp.y}) vs server (${rx}, ${ry})" +
+                                        (if (off > 40) " — DIVERGED by $off px: a drag re-syncs (events land, then the model chases the real pointer)" else " — in sync"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (off > 40) NexusColors.Amber else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(8.dp))
                         if (chainLogTail.isNotEmpty()) {
                             Text(
@@ -1460,6 +1492,17 @@ fun PCDesktopScreen(
                 confirmButton = { TextButton(onClick = { showStorage = false }) { Text("Close") } },
             )
         }
+
+        // ---- always-visible build tag (round 72): survives fullscreen and crops —
+        // every screenshot self-identifies which APK produced it ----
+        Text(
+            "NX r${NxDesktop.ROUND}",
+            color = Color(0x5AFFFFFF),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(6.dp),
+        )
 
         // ---- delete confirmation ----
         if (pendingDelete != null) {

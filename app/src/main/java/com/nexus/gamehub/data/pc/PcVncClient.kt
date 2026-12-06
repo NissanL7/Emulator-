@@ -25,9 +25,10 @@ class PcVncClient(
     private val onReady: (width: Int, height: Int) -> Unit,
     private val onFrame: (x: Int, y: Int, w: Int, h: Int, pixels: IntArray) -> Unit,
     private val onStatus: (String) -> Unit,
-    // Round 70: cursor-POSITION feedback — the -223 pseudo-encoding rect carries the
-    // REAL guest pointer position, so the desktop UI can prove the input actually
-    // reaches the PC (and sync the touchpad cursor to the guest's arrow).
+    // Round 70/72: cursor-POSITION feedback — the 0x574d5666 pseudo-encoding rect
+    // carries the REAL guest pointer position (r70 used -223 = DesktopSize; wrong),
+    // so the desktop UI can prove the input actually reaches the PC (and sync the
+    // touchpad cursor to the guest's arrow).
     private val onCursorPosition: (x: Int, y: Int) -> Unit = { _, _ -> },
 ) {
     /** Round 70: stream liveness — true after the handshake, false once the read loop
@@ -195,14 +196,23 @@ class PcVncClient(
             return w to h
         }
 
-        /** Xvnc cursor-POSITION pseudo-encoding: the rect's x/y carry the real pointer. */
-        const val CURSOR_POS_ENCODING = -223
+        /**
+         * Cursor-POSITION feedback encoding. Round 70 used -223 — WRONG, -223 is
+         * DesktopSize in the RFB spec, so the position feedback never existed and
+         * the touchpad model drifted from the REAL pointer (the "not connected"
+         * feeling: the arrow moved, the dot didn't follow it, clicks landed offset).
+         * TigerVNC source (common/rfb/encodings.h + VNCSConnectionST.cxx): when the
+         * client requests pseudoEncodingVMwareCursorPosition = 0x574d5666, the
+         * server sends a ZERO-PAYLOAD rect on every real pointer move whose x/y IS
+         * the REAL X pointer position (CMsgReader: handler->setCursorPos(tl)).
+         */
+        const val CURSOR_POS_ENCODING = 0x574d5666
 
         /** Client → server setup: force 32bpp LE RGB, RAW+cursor-position encodings,
-         *  first full update. Round 70: requesting -223 as well — the server reports
-         *  the REAL guest pointer position, which is the ground truth the desktop's
-         *  touchpad cursor syncs to (and the proof that input reaches the PC).
-         *  Servers that don't support it simply never send it (spec: ignore unknown). */
+         *  first full update. The cursor-position encoding makes the server report
+         *  the REAL guest pointer on every move — the desktop's touchpad model and
+         *  click placement sync to it (round 72; the r70 -223 guess was DesktopSize
+         *  and never produced feedback). */
         fun clientToServer(out: DataOutputStream, w: Int, h: Int) {
             out.write(0); out.write(0); out.write(0); out.write(0) // SetPixelFormat: type + 3 padding
             out.write(32) // bits-per-pixel
@@ -270,8 +280,9 @@ class PcVncClient(
                 (buf[i].toInt() and 0xFF)
 
         /** Reads ONE FramebufferUpdate and delivers each RAW rect (and cursor-position
-         *  pseudo-rects through [onCursorPos], round 70 — zero-payload rects whose x/y
-         *  carry the REAL guest pointer position). */
+         *  pseudo-rects through [onCursorPos], round 72 — TigerVNC sends a ZERO-PAYLOAD
+         *  rect with encoding 0x574d5666 whose x/y IS the real pointer position).
+         *  DesktopSize (-223) and LastRect (-224) are ignored (no payload). */
         fun readFrameUpdate(
             inp: DataInputStream,
             onRect: (Int, Int, Int, Int, IntArray) -> Unit,
@@ -286,11 +297,15 @@ class PcVncClient(
                 val h = inp.readUnsignedShort()
                 val enc = inp.readInt()
                 if (enc == CURSOR_POS_ENCODING) {
-                    // Cursor position: normally w=h=0 (no payload); skip any stray
-                    // payload bytes so the stream stays byte-aligned, then report.
+                    // Cursor position: zero payload on TigerVNC; skip any stray
+                    // payload bytes defensively so the stream stays byte-aligned.
                     var skip = w * h * 4
                     while (skip > 0) { val k = inp.skipBytes(skip); if (k <= 0) break; skip -= k }
                     onCursorPos(x, y)
+                    continue
+                }
+                if (enc == -223 || enc == -224) {
+                    // DesktopSize / LastRect: header only, no pixel payload — ignore.
                     continue
                 }
                 require(enc == 0) { "non-raw encoding $enc — server ignored the RAW+cursorpos set" }
