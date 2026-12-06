@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
@@ -156,6 +157,11 @@ fun PCConsoleScreen(
     var xvncLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
     var chainLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
     var xvncDiagExists by remember { mutableStateOf(false) }
+    // Round 65: visible mouse cursor — the VNC client negotiates ONLY RAW
+    // (no cursor-shape pseudo-encoding) and Xvnc sends none, so without a LOCAL
+    // pointer dot there is zero touch feedback ("mouse is not moving"). Track the
+    // last guest position from the gesture handler and draw a cursor on top.
+    var cursorGuest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(session != null) {
         while (session != null) {
             val dir = currentExePath?.let { File(it).parent }
@@ -528,6 +534,7 @@ fun PCConsoleScreen(
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
                                     var (vx0, vy0) = guestPoint(down.position)
+                                    cursorGuest = vx0 to vy0
                                     vncClient?.pointer(vx0, vy0, true)
                                     var last = down.position
                                     while (true) {
@@ -536,14 +543,32 @@ fun PCConsoleScreen(
                                         if (c.pressed) {
                                             last = c.position
                                             val (vx, vy) = guestPoint(last)
+                                            cursorGuest = vx to vy
                                             vncClient?.pointer(vx, vy, true)
                                         } else break
                                     }
                                     val (vx1, vy1) = guestPoint(last)
+                                    cursorGuest = vx1 to vy1
                                     vncClient?.pointer(vx1, vy1, false)
                                 }
                             },
                     )
+                }
+            }
+            // Round 65: the local mouse cursor (black-rimmed white dot) drawn at the
+            // guest position — moves with the finger, so touch has visible feedback
+            // and the user can aim before lifting (tap = click on lift).
+            val cg = cursorGuest
+            if (bmp != null && cg != null) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val sx = size.width.toFloat()
+                    val sy = size.height.toFloat()
+                    val scale = min(sx / bmp.width, sy / bmp.height)
+                    val dx = (sx - bmp.width * scale) / 2f
+                    val dy = (sy - bmp.height * scale) / 2f
+                    val c = Offset(dx + cg.first * scale, dy + cg.second * scale)
+                    drawCircle(Color.Black, radius = 11f, center = c)
+                    drawCircle(Color.White, radius = 7f, center = c)
                 }
             }
             // Round 64: guest keyboard bar — installer dialogs have default buttons
