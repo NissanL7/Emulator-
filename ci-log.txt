@@ -1,0 +1,1170 @@
+Downloading https://services.gradle.org/distributions/gradle-8.9-bin.zip
+............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 8.9!
+
+Here are the highlights of this release:
+ - Enhanced Error and Warning Messages
+ - IDE Integration Improvements
+ - Daemon JVM Information
+
+For more details see https://docs.gradle.org/8.9/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResValues
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:kspDebugKotlin
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/main/java/com/nexus/gamehub/data/pc/PcRuntimePack.kt:1000:52 Java type mismatch: inferred type is 'kotlin.String?', but 'kotlin.String' was expected.
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/main/java/com/nexus/gamehub/ui/emulator/EmulatorRuntimeScreen.kt:427:39 'val Icons.Filled.Redo: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Redo.
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/main/java/com/nexus/gamehub/ui/library/LibraryScreen.kt:159:47 'val Icons.Filled.Sort: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Sort.
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/main/java/com/nexus/gamehub/ui/library/LibraryScreen.kt:168:43 'val Icons.Filled.ViewList: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ViewList.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796575826545.json
+
+BUILD SUCCESSFUL in 2m 9s
+16 actionable tasks: 16 executed
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:kspDebugKotlin UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugJavaWithJavac
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:desugarDebugFileDependencies
+> Task :app:compressDebugAssets
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :app:mergeDebugStartupProfile
+> Task :app:mergeDebugJniLibFolders
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugNativeLibs
+> Task :app:mergeLibDexDebug
+> Task :app:mergeDebugJavaResource
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so.
+
+> Task :app:mergeProjectDexDebug
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:kspDebugUnitTestKotlin
+> Task :app:mergeExtDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/test/java/com/nexus/gamehub/data/pc/PcRuntimePackTest.kt:147:9 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/test/java/com/nexus/gamehub/data/pc/PcRuntimePackTest.kt:164:41 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/Emulator-/Emulator-/app/src/test/java/com/nexus/gamehub/ui/pc/NxDesktopTest.kt:216:19 'fun createTempDir(prefix: String = ..., suffix: String? = ..., directory: File? = ...): File' is deprecated. Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+NxDesktopTest > readFrameUpdate parses cursor-position rect without payload FAILED
+    java.lang.AssertionError at NxDesktopTest.kt:188
+
+76 tests completed, 1 failed
+
+> Task :app:testDebugUnitTest FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1796575948725.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/Emulator-/Emulator-/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+* Exception is:
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:testDebugUnitTest'.
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)
+	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:293)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:128)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+Caused by: org.gradle.api.internal.exceptions.MarkedVerificationException: There were failing tests. See the report at: file:///home/runner/work/Emulator-/Emulator-/app/build/reports/tests/testDebugUnitTest/index.html
+	at org.gradle.api.tasks.testing.AbstractTestTask.handleTestFailures(AbstractTestTask.java:705)
+	at org.gradle.api.tasks.testing.AbstractTestTask.handleCollectedResults(AbstractTestTask.java:539)
+	at org.gradle.api.tasks.testing.AbstractTestTask.executeTests(AbstractTestTask.java:534)
+	at org.gradle.api.tasks.testing.Test.executeTests(Test.java:715)
+	at com.android.build.gradle.tasks.factory.AndroidUnitTest.executeTests(AndroidUnitTest.java:163)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at org.gradle.internal.reflect.JavaMethod.invoke(JavaMethod.java:125)
+	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.doExecute(StandardTaskAction.java:58)
+	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.execute(StandardTaskAction.java:51)
+	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.execute(StandardTaskAction.java:29)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$3.run(TaskExecution.java:244)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:29)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:26)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.run(DefaultBuildOperationRunner.java:47)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeAction(TaskExecution.java:229)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeActions(TaskExecution.java:212)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeWithPreviousOutputFiles(TaskExecution.java:195)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.execute(TaskExecution.java:162)
+	at org.gradle.internal.execution.steps.ExecuteStep.executeInternal(ExecuteStep.java:105)
+	at org.gradle.internal.execution.steps.ExecuteStep.access$000(ExecuteStep.java:44)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:59)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:56)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:56)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:44)
+	at org.gradle.internal.execution.steps.CancelExecutionStep.execute(CancelExecutionStep.java:42)
+	at org.gradle.internal.execution.steps.TimeoutStep.executeWithoutTimeout(TimeoutStep.java:75)
+	at org.gradle.internal.execution.steps.TimeoutStep.execute(TimeoutStep.java:55)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:50)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:28)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:67)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:37)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:61)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:26)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:69)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:46)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:40)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:29)
+	at org.gradle.internal.execution.steps.BuildCacheStep.executeWithoutCache(BuildCacheStep.java:189)
+	at org.gradle.internal.execution.steps.BuildCacheStep.executeAndStoreInCache(BuildCacheStep.java:145)
+	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$executeWithCache$4(BuildCacheStep.java:101)
+	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$executeWithCache$5(BuildCacheStep.java:101)
+	at org.gradle.internal.Try$Success.map(Try.java:175)
+	at org.gradle.internal.execution.steps.BuildCacheStep.executeWithCache(BuildCacheStep.java:85)
+	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$execute$0(BuildCacheStep.java:74)
+	at org.gradle.internal.Either$Left.fold(Either.java:115)
+	at org.gradle.internal.execution.caching.CachingState.fold(CachingState.java:62)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:73)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:48)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:46)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:35)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.executeBecause(SkipUpToDateStep.java:75)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.lambda$execute$2(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:35)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:37)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:27)
+	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:49)
+	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:27)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:71)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:39)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:65)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:36)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:105)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:54)
+	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:64)
+	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:43)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.executeWithNonEmptySources(AbstractSkipEmptyWorkStep.java:125)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:61)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:36)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsStartedStep.execute(MarkSnapshottingInputsStartedStep.java:38)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:36)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:23)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:75)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:41)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.lambda$execute$0(AssignMutableWorkspaceStep.java:35)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$4.withWorkspace(TaskExecution.java:289)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:31)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:22)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:40)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:23)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.lambda$execute$2(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:39)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:46)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:34)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:48)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:35)
+	at org.gradle.internal.execution.impl.DefaultExecutionEngine$1.execute(DefaultExecutionEngine.java:61)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:127)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+
+
+BUILD FAILED in 2m 8s
+46 actionable tasks: 30 executed, 16 up-to-date
+--2026-12-06 16:49:25--  https://download.samba.org/pub/talloc/talloc-2.1.14.tar.gz
+Resolving download.samba.org (download.samba.org)... 144.76.82.148, 2a01:4f8:192:486::2:3
+Connecting to download.samba.org (download.samba.org)|144.76.82.148|:443... connected.
+HTTP request sent, awaiting response... 200 OK
+Length: 444589 (434K) [application/gzip]
+Saving to: ‘talloc.tar.gz’
+
+     0K .......... .......... .......... .......... .......... 11%  324K 1s
+    50K .......... .......... .......... .......... .......... 23%  325K 1s
+   100K .......... .......... .......... .......... .......... 34% 36.4M 1s
+   150K .......... .......... .......... .......... .......... 46%  327K 1s
+   200K .......... .......... .......... .......... .......... 57% 71.2M 0s
+   250K .......... .......... .......... .......... .......... 69% 60.4M 0s
+   300K .......... .......... .......... .......... .......... 80% 1.26M 0s
+   350K .......... .......... .......... .......... .......... 92%  439K 0s
+   400K .......... .......... .......... ....                 100%  130M=0.6s
+
+2026-12-06 16:49:26 (704 KB/s) - ‘talloc.tar.gz’ saved [444589/444589]
+
+Checking for program gcc or cc           : /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang 
+Checking for program cpp                 : /usr/bin/cpp 
+Checking for program ar                  : /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar 
+Checking for program ranlib              : /usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib 
+Checking for gcc                         : ok  
+Checking for program git                 : /usr/bin/git 
+Check for -MD                            : yes 
+Checking for program gdb                 : not found 
+Checking for header sys/utsname.h        : yes 
+Checking uname sysname type              : Linux 
+Checking uname machine type              : dontcare 
+Checking uname release type              : dontcare 
+Checking uname version type              : dontcare 
+Checking for header stdio.h              : yes 
+Checking simple C program                : ok 
+Checking compiler accepts ['-Werror']    : yes 
+Checking linker accepts ['-Wl,-rpath,.'] : yes 
+Checking for rpath library support       : ok  
+Checking for -Wl,--version-script support  : not found 
+Checking compiler accepts ['-fvisibility=hidden', '-Werror'] : yes 
+Checking for HAVE_VISIBILITY_ATTR                            : ok 
+Checking for library constructor support                     : ok 
+Checking for library destructor support                      : ok 
+Checking for __attribute__                                   : ok 
+Checking compiler accepts ['-fPIC']                          : yes 
+Checking for inline                                          : inline 
+Checking for program pkg-config                              : /tmp/prootbuild.Dxf1BT/target-mock-bin/pkg-config 
+Checking for pkg-config version >= 0.0.0                     : yes 
+Checking compiler accepts ['']                               : yes 
+Checking for header sys/types.h                              : yes 
+Checking for header sys/stat.h                               : yes 
+Checking for header stdlib.h                                 : yes 
+Checking for header stddef.h                                 : yes 
+Checking for header memory.h                                 : yes 
+Checking for header string.h                                 : yes 
+Checking for header strings.h                                : yes 
+Checking for header inttypes.h                               : yes 
+Checking for header stdint.h                                 : yes 
+Checking for header unistd.h                                 : yes 
+Checking for header minix/config.h                           : no 
+Checking for header ctype.h                                  : yes 
+Checking for header standards.h                              : no 
+Checking for header stdbool.h                                : yes 
+Checking for header stdarg.h                                 : yes 
+Checking for header vararg.h                                 : no 
+Checking for header limits.h                                 : yes 
+Checking for header assert.h                                 : yes 
+Checking getconf LFS_CFLAGS                                  : not found 
+Checking getconf large file support flags work               : ok 
+Checking for large file support without additional flags     : ok 
+Checking for header sys/time.h                               : yes 
+Checking for header time.h                                   : yes 
+Checking for header endian.h                                 : yes 
+Checking for header sys/endian.h                             : yes 
+Checking for HAVE_LITTLE_ENDIAN                              : ok 
+Checking for HAVE_BIG_ENDIAN                                 : not found 
+Checking for header signal.h                                 : yes 
+Checking if signal handlers return int                       : not found 
+Checking for variable __FUNCTION__                           : ok 
+Checking for va_copy                                         : ok 
+Checking for HAVE__VA_ARGS__MACRO                            : ok 
+Checking for header linux/types.h                            : yes 
+Checking for header crypt.h                                  : no 
+Checking for header locale.h                                 : yes 
+Checking for header acl/libacl.h                             : no 
+Checking for header compat.h                                 : no 
+Checking for header attr/xattr.h                             : no 
+Checking for header dustat.h                                 : no 
+Checking for header fcntl.h                                  : yes 
+Checking for header fnmatch.h                                : yes 
+Checking for header glob.h                                   : yes 
+Checking for header history.h                                : no 
+Checking for header krb5.h                                   : no 
+Checking for header langinfo.h                               : yes 
+Checking for header libaio.h                                 : no 
+Checking for header ndir.h                                   : no 
+Checking for header pwd.h                                    : yes 
+Checking for header shadow.h                                 : no 
+Checking for header sys/acl.h                                : no 
+Checking for header sys/attributes.h                         : no 
+Checking for header attr/attributes.h                        : no 
+Checking for header sys/capability.h                         : yes 
+Checking for header sys/dir.h                                : no 
+Checking for header sys/epoll.h                              : yes 
+Checking for header port.h                                   : no 
+Checking for header sys/fcntl.h                              : yes 
+Checking for header sys/filio.h                              : no 
+Checking for header sys/filsys.h                             : no 
+Checking for header sys/fs/s5param.h                         : no 
+Checking for header sys/fs/vx/quota.h                        : no 
+Checking for header sys/id.h                                 : no 
+Checking for header sys/ioctl.h                              : yes 
+Checking for header sys/ipc.h                                : yes 
+Checking for header sys/mman.h                               : yes 
+Checking for header sys/mode.h                               : no 
+Checking for header sys/ndir.h                               : no 
+Checking for header sys/priv.h                               : no 
+Checking for header sys/resource.h                           : yes 
+Checking for header sys/security.h                           : no 
+Checking for header sys/shm.h                                : yes 
+Checking for header sys/statfs.h                             : yes 
+Checking for header sys/statvfs.h                            : yes 
+Checking for header sys/termio.h                             : no 
+Checking for header sys/vfs.h                                : yes 
+Checking for header sys/xattr.h                              : yes 
+Checking for header termio.h                                 : yes 
+Checking for header termios.h                                : yes 
+Checking for header sys/file.h                               : yes 
+Checking for header sys/ucontext.h                           : yes 
+Checking for header sys/wait.h                               : yes 
+Checking for declaration of malloc                           : ok 
+Checking for header grp.h                                    : yes 
+Checking for header sys/select.h                             : yes 
+Checking for header setjmp.h                                 : yes 
+Checking for header utime.h                                  : yes 
+Checking for header sys/syslog.h                             : yes 
+Checking for header syslog.h                                 : yes 
+Checking for header sys/mount.h                              : yes 
+Checking for header mntent.h                                 : yes 
+Checking for header stropts.h                                : no 
+Checking for header unix.h                                   : no 
+Checking for header sys/param.h                              : yes 
+Checking for header sys/socket.h                             : yes 
+Checking for header netinet/in.h                             : yes 
+Checking for header netdb.h                                  : yes 
+Checking for header arpa/inet.h                              : yes 
+Checking for header netinet/in_systm.h                       : yes 
+Checking for header netinet/ip.h                             : yes 
+Checking for header netinet/tcp.h                            : yes 
+Checking for header netinet/in_ip.h                          : no 
+Checking for header sys/sockio.h                             : no 
+Checking for header sys/un.h                                 : yes 
+Checking for header sys/uio.h                                : yes 
+Checking for header ifaddrs.h                                : yes 
+Checking for header direct.h                                 : no 
+Checking for header dirent.h                                 : yes 
+Checking for header windows.h                                : no 
+Checking for header winsock2.h                               : no 
+Checking for header ws2tcpip.h                               : no 
+Checking for header errno.h                                  : yes 
+Checking for header getopt.h                                 : yes 
+Checking for header iconv.h                                  : yes 
+Checking for header nss.h                                    : no 
+Checking for header sasl/sasl.h                              : no 
+Checking for inotify_init                                    : ok 
+Checking for header security/pam_appl.h                      : no 
+Checking for header zlib.h                                   : yes 
+Checking for header asm/unistd.h                             : yes 
+Checking for header aio.h                                    : no 
+Checking for header sys/unistd.h                             : yes 
+Checking for header alloca.h                                 : yes 
+Checking for header float.h                                  : yes 
+Checking for header rpc/rpc.h                                : no 
+Checking for header rpc/nettype.h                            : no 
+Checking for tirpc rpc headers in default system path        : not found 
+Checking for libtirpc headers                                : yes 
+Checking for libntirpc headers                               : yes 
+No rpc/rpc.h header found, tirpc or libntirpc missing?
+Checking for header rpc/rpc.h                                : no 
+Checking for header rpcsvc/yp_prot.h                         : no 
+Checking for libnsl                                          : yes 
+Checking for header rpcsvc/nis.h                             : no 
+Checking for header rpcsvc/ypclnt.h                          : no 
+Checking for header sys/sysctl.h                             : no 
+Checking for header sys/fileio.h                             : no 
+Checking for header sys/filesys.h                            : no 
+Checking for header sys/dustat.h                             : no 
+Checking for header sys/sysmacros.h                          : yes 
+Checking for header xfs/libxfs.h                             : no 
+Checking for header netgroup.h                               : no 
+Checking for header valgrind.h                               : no 
+Checking for header valgrind/valgrind.h                      : no 
+Checking for header valgrind/memcheck.h                      : no 
+Checking for header nss_common.h                             : no 
+Checking for header nsswitch.h                               : no 
+Checking for header ns_api.h                                 : no 
+Checking for header sys/extattr.h                            : no 
+Checking for header sys/ea.h                                 : no 
+Checking for header sys/proplist.h                           : no 
+Checking for header sys/cdefs.h                              : yes 
+Checking for header utmp.h                                   : yes 
+Checking for header utmpx.h                                  : yes 
+Checking for header lastlog.h                                : yes 
+Checking for header syscall.h                                : yes 
+Checking for header sys/syscall.h                            : yes 
+Checking for header sys/atomic.h                             : no 
+Checking for header libgen.h                                 : yes 
+Checking compiler accepts -Wno-format-truncation             : yes 
+Checking compiler accepts -Wno-unused-function               : yes 
+Checking compiler accepts -Wno-strict-overflow               : yes 
+Checking for header sys/prctl.h                              : yes 
+Checking for prctl syscall                                   : not found 
+Checking for O_DIRECT flag to open(2)                        : ok 
+Checking for long long                                       : ok 
+Checking for intptr_t                                        : ok 
+Checking for uintptr_t                                       : ok 
+Checking for ptrdiff_t                                       : ok 
+Checking for comparison_fn_t                                 : not found 
+Checking for _Bool                                           : ok 
+Checking for bool                                            : ok 
+Checking for int8_t                                          : ok 
+Checking for uint8_t                                         : ok 
+Checking for int16_t                                         : ok 
+Checking for uint16_t                                        : ok 
+Checking for int32_t                                         : ok 
+Checking for uint32_t                                        : ok 
+Checking for int64_t                                         : ok 
+Checking for uint64_t                                        : ok 
+Checking for size_t                                          : ok 
+Checking for ssize_t                                         : ok 
+Checking for ino_t                                           : ok 
+Checking for loff_t                                          : ok 
+Checking for offset_t                                        : not found 
+Checking for volatile int                                    : ok 
+Checking for uint_t                                          : ok 
+Checking for blksize_t                                       : ok 
+Checking for blkcnt_t                                        : ok 
+Checking if size of bool == 1                                : ok 
+Checking if size of char == 1                                : ok 
+Checking if size of int == 1                                 : not found 
+Checking if size of int == 2                                 : not found 
+Checking if size of int == 4                                 : ok 
+Checking if size of long long == 1                           : not found 
+Checking if size of long long == 2                           : not found 
+Checking if size of long long == 4                           : not found 
+Checking if size of long long == 8                           : ok 
+Checking if size of long == 1                                : not found 
+Checking if size of long == 2                                : not found 
+Checking if size of long == 4                                : not found 
+Checking if size of long == 8                                : ok 
+Checking if size of short == 1                               : not found 
+Checking if size of short == 2                               : ok 
+Checking if size of size_t == 1                              : not found 
+Checking if size of size_t == 2                              : not found 
+Checking if size of size_t == 4                              : not found 
+Checking if size of size_t == 8                              : ok 
+Checking if size of ssize_t == 1                             : not found 
+Checking if size of ssize_t == 2                             : not found 
+Checking if size of ssize_t == 4                             : not found 
+Checking if size of ssize_t == 8                             : ok 
+Checking if size of int8_t == 1                              : ok 
+Checking if size of uint8_t == 1                             : ok 
+Checking if size of int16_t == 1                             : not found 
+Checking if size of int16_t == 2                             : ok 
+Checking if size of uint16_t == 1                            : not found 
+Checking if size of uint16_t == 2                            : ok 
+Checking if size of int32_t == 1                             : not found 
+Checking if size of int32_t == 2                             : not found 
+Checking if size of int32_t == 4                             : ok 
+Checking if size of uint32_t == 1                            : not found 
+Checking if size of uint32_t == 2                            : not found 
+Checking if size of uint32_t == 4                            : ok 
+Checking if size of int64_t == 1                             : not found 
+Checking if size of int64_t == 2                             : not found 
+Checking if size of int64_t == 4                             : not found 
+Checking if size of int64_t == 8                             : ok 
+Checking if size of uint64_t == 1                            : not found 
+Checking if size of uint64_t == 2                            : not found 
+Checking if size of uint64_t == 4                            : not found 
+Checking if size of uint64_t == 8                            : ok 
+Checking if size of void* == 1                               : not found 
+Checking if size of void* == 2                               : not found 
+Checking if size of void* == 4                               : not found 
+Checking if size of void* == 8                               : ok 
+Checking if size of off_t == 1                               : not found 
+Checking if size of off_t == 2                               : not found 
+Checking if size of off_t == 4                               : not found 
+Checking if size of off_t == 8                               : ok 
+Checking if size of dev_t == 1                               : not found 
+Checking if size of dev_t == 2                               : not found 
+Checking if size of dev_t == 4                               : not found 
+Checking if size of dev_t == 8                               : ok 
+Checking if size of ino_t == 1                               : not found 
+Checking if size of ino_t == 2                               : not found 
+Checking if size of ino_t == 4                               : not found 
+Checking if size of ino_t == 8                               : ok 
+Checking if size of time_t == 1                              : not found 
+Checking if size of time_t == 2                              : not found 
+Checking if size of time_t == 4                              : not found 
+Checking if size of time_t == 8                              : ok 
+Checking for socklen_t                                       : ok 
+Checking for struct ifaddrs                                  : ok 
+Checking for struct addrinfo                                 : ok 
+Checking for struct sockaddr                                 : ok 
+Checking for HAVE_STRUCT_SOCKADDR_IN6                        : ok 
+Checking for struct sockaddr_storage                         : ok 
+Checking for sa_family_t                                     : ok 
+Checking for sig_atomic_t                                    : ok 
+Checking for sigsetmask                                      : ok 
+Checking for siggetmask                                      : not found 
+Checking for sigprocmask                                     : ok 
+Checking for sigblock                                        : ok 
+Checking for sigaction                                       : ok 
+Checking for sigset                                          : not found 
+Checking for inet_ntoa                                       : ok 
+Checking for inet_aton                                       : ok 
+Checking for inet_ntop                                       : ok 
+Checking for inet_pton                                       : ok 
+Checking for connect                                         : ok 
+Checking for gethostbyname                                   : ok 
+Checking for getaddrinfo                                     : ok 
+Checking for getnameinfo                                     : ok 
+Checking for freeaddrinfo                                    : ok 
+Checking for gai_strerror                                    : ok 
+Checking for socketpair                                      : ok 
+Checking for variable IPV6_V6ONLY                            : ok 
+Checking for header net/if.h                                 : yes 
+Checking for HAVE_IPV6                                       : ok 
+Checking whether we have ucontext_t                          : ok 
+Checking for __sync_fetch_and_add compiler builtin           : ok 
+Checking for atomic_add_32 compiler builtin                  : not found 
+Checking for fallthrough attribute                           : ok 
+Checking for strdup                                          : ok 
+Checking for memmem                                          : ok 
+Checking for printf                                          : ok 
+Checking for memset                                          : ok 
+Checking for memcpy                                          : ok 
+Checking for memmove                                         : ok 
+Checking for strcpy                                          : ok 
+Checking for strncpy                                         : ok 
+Checking for bzero                                           : ok 
+Checking for shl_load                                        : not found 
+Checking for shl_unload                                      : not found 
+Checking for shl_findsym                                     : not found 
+Checking for pipe                                            : ok 
+Checking for strftime                                        : ok 
+Checking for srandom                                         : ok 
+Checking for random                                          : ok 
+Checking for srand                                           : ok 
+Checking for rand                                            : ok 
+Checking for usleep                                          : ok 
+Checking for setbuffer                                       : ok 
+Checking for lstat                                           : ok 
+Checking for getpgrp                                         : ok 
+Checking for utime                                           : ok 
+Checking for utimes                                          : ok 
+Checking for setuid                                          : ok 
+Checking for seteuid                                         : ok 
+Checking for setreuid                                        : ok 
+Checking for setresuid                                       : ok 
+Checking for setgid                                          : ok 
+Checking for setegid                                         : ok 
+Checking for setregid                                        : ok 
+Checking for setresgid                                       : ok 
+Checking for chroot                                          : ok 
+Checking for strerror                                        : ok 
+Checking for vsyslog                                         : ok 
+Checking for setlinebuf                                      : ok 
+Checking for mktime                                          : ok 
+Checking for ftruncate                                       : ok 
+Checking for chsize                                          : not found 
+Checking for rename                                          : ok 
+Checking for waitpid                                         : ok 
+Checking for wait4                                           : ok 
+Checking for initgroups                                      : ok 
+Checking for pread                                           : ok 
+Checking for pwrite                                          : ok 
+Checking for strndup                                         : ok 
+Checking for strcasestr                                      : ok 
+Checking for strsep                                          : ok 
+Checking for strtok_r                                        : ok 
+Checking for mkdtemp                                         : ok 
+Checking for dup2                                            : ok 
+Checking for dprintf                                         : ok 
+Checking for vdprintf                                        : ok 
+Checking for isatty                                          : ok 
+Checking for chown                                           : ok 
+Checking for lchown                                          : ok 
+Checking for link                                            : ok 
+Checking for readlink                                        : ok 
+Checking for symlink                                         : ok 
+Checking for realpath                                        : ok 
+Checking for snprintf                                        : ok 
+Checking for vsnprintf                                       : ok 
+Checking for asprintf                                        : ok 
+Checking for vasprintf                                       : ok 
+Checking for setenv                                          : ok 
+Checking for unsetenv                                        : ok 
+Checking for strnlen                                         : ok 
+Checking for strtoull                                        : ok 
+Checking for __strtoull                                      : not found 
+Checking for strtouq                                         : not found 
+Checking for strtoll                                         : ok 
+Checking for __strtoll                                       : not found 
+Checking for strtoq                                          : not found 
+Checking for memalign                                        : ok 
+Checking for posix_memalign                                  : ok 
+Checking for header malloc.h                                 : yes 
+Checking for declaration of memalign                         : ok 
+Checking for posix_fallocate-capable libc                    : ok 
+Checking for posix_fallocate                                 : ok 
+Checking for prctl                                           : ok 
+Checking for dirname                                         : ok 
+Checking for basename                                        : ok 
+Checking for strlcpy                                         : ok 
+Checking for strlcat                                         : ok 
+Checking for getpeereid                                      : not found 
+Checking for library bsd                                     : not found 
+Checking for getpeereid                                      : not found 
+Checking for library setproctitle                            : not found 
+Checking for setproctitle                                    : not found 
+Checking for library bsd                                     : not found 
+Checking for setproctitle                                    : not found 
+Checking for setproctitle_init                               : not found 
+Checking for library bsd                                     : not found 
+Checking for setproctitle_init                               : not found 
+Checking for closefrom                                       : not found 
+Checking for library bsd                                     : not found 
+Checking for closefrom                                       : not found 
+Checking whether we can use SO_PEERCRED to get socket credentials : ok 
+Checking correct behavior of strtoll                              : ok 
+Checking for if_nametoindex                                       : ok 
+Checking for strerror_r                                           : ok 
+Checking for getdirentries                                        : not found 
+Checking for getdents                                             : not found 
+Checking for syslog                                               : ok 
+Checking for gai_strerror                                         : ok 
+Checking for get_current_dir_name                                 : not found 
+Checking for timegm                                               : ok 
+Checking for getifaddrs                                           : ok 
+Checking for freeifaddrs                                          : ok 
+Checking for mmap                                                 : ok 
+Checking for setgroups                                            : ok 
+Checking for syscall                                              : ok 
+Checking for setsid                                               : ok 
+Checking for getgrent_r                                           : not found 
+Checking for getgrgid_r                                           : ok 
+Checking for getgrnam_r                                           : ok 
+Checking for getgrouplist                                         : ok 
+Checking for getpagesize                                          : ok 
+Checking for getpwent_r                                           : not found 
+Checking for getpwnam_r                                           : ok 
+Checking for getpwuid_r                                           : ok 
+Checking for epoll_create                                         : ok 
+Checking for port_create                                          : not found 
+Checking for getxattr                                             : ok 
+Checking whether xattr interface takes additional options         : not found 
+Checking for dlopen                                               : ok 
+Checking for dlsym                                                : ok 
+Checking for dlerror                                              : ok 
+Checking for dlclose                                              : ok 
+Checking for declaration of dlopen                                : ok 
+Checking C prototype for dlopen                                   : not found 
+Checking for fdatasync                                            : ok 
+Checking for declaration of fdatasync                             : ok 
+Checking for clock_gettime                                        : ok 
+Checking whether the clock_gettime clock ID CLOCK_MONOTONIC is available : ok 
+Checking whether the clock_gettime clock ID CLOCK_PROCESS_CPUTIME_ID is available : ok 
+Checking whether the clock_gettime clock ID CLOCK_REALTIME is available           : ok 
+Checking for struct timespec                                                      : ok 
+Checking for header arpa/nameser.h                                                : yes 
+Checking for header resolv.h                                                      : yes 
+Checking for res_search                                                           : ok 
+Checking for header libintl.h                                                     : no 
+Checking for library intl                                                         : not found 
+Checking for declaration of dgettext                                              : not found 
+Checking for declaration of dgettext (as enum)                                    : not found 
+Checking for declaration of gettext                                               : not found 
+Checking for declaration of gettext (as enum)                                     : not found 
+Checking for declaration of bindtextdomain                                        : not found 
+Checking for declaration of bindtextdomain (as enum)                              : not found 
+Checking for declaration of textdomain                                            : not found 
+Checking for declaration of textdomain (as enum)                                  : not found 
+Checking for declaration of bind_textdomain_codeset                               : not found 
+Checking for declaration of bind_textdomain_codeset (as enum)                     : not found 
+Checking for bindtextdomain                                                       : not found 
+Checking for textdomain                                                           : not found 
+Checking for bind_textdomain_codeset                                              : not found 
+Checking for bindtextdomain                                                       : not found 
+Checking for textdomain                                                           : not found 
+Checking for bind_textdomain_codeset                                              : not found 
+Checking for dgettext                                                             : not found 
+Checking for gettext                                                              : not found 
+Checking for dgettext                                                             : not found 
+Checking for gettext                                                              : not found 
+Checking for library intl                                                         : not found 
+Checking for dgettext                                                             : not found 
+Checking for gettext                                                              : not found 
+Checking for library intl                                                         : not found 
+Checking for dgettext                                                             : not found 
+Checking for gettext                                                              : not found 
+Checking for bindtextdomain                                                       : not found 
+Checking for textdomain                                                           : not found 
+Checking for bind_textdomain_codeset                                              : not found 
+Checking for pthread_create                                                       : ok 
+Checking for library pthread                                                      : not found 
+Checking for pthread_attr_init                                                    : ok 
+Checking for pthread_mutexattr_setrobust                                          : not found 
+Checking for library pthread                                                      : not found 
+Checking for pthread_mutexattr_setrobust                                          : not found 
+Checking for pthread_mutexattr_setrobust_np                                       : not found 
+Checking for library pthread                                                      : not found 
+Checking for pthread_mutexattr_setrobust_np                                       : not found 
+Checking for declaration of PTHREAD_MUTEX_ROBUST                                  : not found 
+Checking for declaration of PTHREAD_MUTEX_ROBUST (as enum)                        : not found 
+Checking for declaration of PTHREAD_MUTEX_ROBUST_NP                               : not found 
+Checking for declaration of PTHREAD_MUTEX_ROBUST_NP (as enum)                     : not found 
+Checking for pthread_mutex_consistent                                             : not found 
+Checking for library pthread                                                      : not found 
+Checking for pthread_mutex_consistent                                             : not found 
+Checking for pthread_mutex_consistent_np                                          : not found 
+Checking for library pthread                                                      : not found 
+Checking for pthread_mutex_consistent_np                                          : not found 
+Checking for crypt                                                                : not found 
+Checking for library crypt                                                        : not found 
+Checking for crypt                                                                : not found 
+Checking for crypt_r                                                              : not found 
+Checking for library crypt                                                        : not found 
+Checking for crypt_r                                                              : not found 
+Checking for header readline.h                                                    : no 
+Checking for header readline/readline.h                                           : no 
+Checking for header readline/history.h                                            : no 
+Checking for variable rl_event_hook                                               : not found 
+Checking for declaration of snprintf                                              : ok 
+Checking for declaration of vsnprintf                                             : ok 
+Checking for declaration of asprintf                                              : ok 
+Checking for declaration of vasprintf                                             : ok 
+Checking for declaration of errno                                                 : ok 
+Checking for declaration of EWOULDBLOCK                                           : ok 
+Checking for declaration of environ                                               : ok 
+Checking for declaration of getgrent_r                                            : not found 
+Checking for declaration of getgrent_r (as enum)                                  : not found 
+Checking for declaration of getpwent_r                                            : not found 
+Checking for declaration of getpwent_r (as enum)                                  : not found 
+Checking for declaration of pread                                                 : ok 
+Checking for declaration of pwrite                                                : ok 
+Checking for declaration of setenv                                                : ok 
+Checking for declaration of setresgid                                             : ok 
+Checking for declaration of setresuid                                             : ok 
+Checking for eventfd                                                              : ok 
+Checking for header poll.h                                                        : yes 
+Checking for poll                                                                 : ok 
+Checking for strptime                                                             : ok 
+Checking for declaration of strptime                                              : ok 
+Checking for working strptime                                                     : ok 
+Checking for declaration of gettimeofday                                          : ok 
+Checking C prototype for gettimeofday                                             : ok 
+Checking C prototype for gettimeofday                                             : not found 
+Checking for C99 vsnprintf                                                        : ok 
+Checking for HAVE_SHARED_MMAP                                                     : ok 
+Checking for HAVE_MREMAP                                                          : ok 
+Checking for HAVE_INCOHERENT_MMAP                                                 : ok 
+Checking for HAVE_IMMEDIATE_STRUCTURES                                            : ok 
+Checking for HAVE_MKDIR_MODE                                                      : ok 
+Checking for member st_mtim.tv_nsec in struct stat                                : ok 
+Checking for member st_rdev in struct stat                                        : ok 
+Checking for member st_rdev in struct stat                                        : ok 
+Checking for member ss_family in struct sockaddr_storage                          : ok 
+Checking for member __ss_family in struct sockaddr_storage                        : not found 
+Checking for member sa_len in struct sockaddr                                     : not found 
+Checking for member sin_len in struct sockaddr_in                                 : not found 
+Checking for member sin6_len in struct sockaddr_in6                               : not found 
+Checking for HAVE_UNIXSOCKET                                                      : ok 
+Checking for HAVE_SECURE_MKSTEMP                                                  : ok 
+Checking for HAVE_IFACE_GETIFADDRS                                                : not found 
+Checking for HAVE_IFACE_AIX                                                       : not found 
+Checking for HAVE_IFACE_IFCONF                                                    : not found 
+Checking for HAVE_IFACE_IFREQ                                                     : not found 
+Checking for declaration of getpwent_r                                            : not found 
+Checking for declaration of getpwent_r (as enum)                                  : not found 
+Checking for declaration of getgrent_r                                            : not found 
+Checking for declaration of getgrent_r (as enum)                                  : not found 
+Checking for declaration of getpwent_r                                            : not found 
+Checking for declaration of getpwent_r (as enum)                                  : not found 
+Checking for declaration of getgrent_r                                            : not found 
+Checking for declaration of getgrent_r (as enum)                                  : not found 
+Checking for strerror_r                                                           : ok 
+Checking for XSI (rather than GNU) prototype for strerror_r                       : not found 
+Checking for program xsltproc                                                     : not found 
+Checking for stylesheet http://docbook.sourceforge.net/release/xsl/current/manpages/docbook.xsl : not found 
+Checking for header sys/auxv.h                                                                  : yes 
+Checking for getauxval                                                                          : ok 
+Checking if toolchain accepts -fstack-protector                                                 : yes 
+Checking linker accepts -Wl,-no-undefined                                                       : yes 
+Checking linker accepts ['-undefined', 'dynamic_lookup']                                        : yes 
+'configure' finished successfully (36.790s)
+Waf: Entering directory `/tmp/prootbuild.Dxf1BT/build/talloc-2.1.14/bin'
+Checking project rules ...
+Project rules pass
+[ 1/17] Compiling lib/replace/replace.c
+[ 2/17] Compiling lib/replace/cwrap.c
+[ 3/17] Compiling lib/replace/crypt.c
+[ 4/17] Compiling lib/replace/closefrom.c
+[ 5/17] Generating PKGCONFIG_talloc.pc
+[ 6/17] Compiling lib/replace/replace.c
+[ 7/17] Compiling lib/replace/test/testsuite.c
+[ 8/17] Compiling lib/replace/test/strptime.c
+[ 9/17] Compiling lib/replace/test/os2_delete.c
+[10/17] Compiling lib/replace/test/getifaddrs.c
+[11/17] Compiling testsuite_main.c
+[12/17] Compiling testsuite.c
+[13/17] Compiling talloc.c
+[14/17] Compiling test_magic_differs_helper.c
+[15/17] Linking default/libtalloc.so
+[16/17] Linking default/talloc_test_magic_differs_helper
+[17/17] Linking default/talloc_testsuite
+Waf: Leaving directory `/tmp/prootbuild.Dxf1BT/build/talloc-2.1.14/bin'
+'build' finished successfully (0.938s)
+A local copy of the docbook.xsl wasn't found on your system consider installing package like docbook-xsl
+talloc waf-exit: 0
+talloc objects found: talloc-2.1.14/bin/default/talloc_5.o 
+talloc harvest: OBJS=[talloc-2.1.14/bin/default/talloc_5.o] AR=/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar STATIC_ROOT=/tmp/prootbuild.Dxf1BT/build/static-aarch64/root
+--2026-12-06 16:50:05--  https://github.com/termux/proot/archive/refs/tags/v5.1.107.104.zip
+Resolving github.com (github.com)... 57.166.80.144
+Connecting to github.com (github.com)|57.166.80.144|:443... connected.
+HTTP request sent, awaiting response... 302 Found
+Location: https://codeload.github.com/termux/proot/zip/refs/tags/v5.1.107.104 [following]
+--2026-12-06 16:50:05--  https://codeload.github.com/termux/proot/zip/refs/tags/v5.1.107.104
+Resolving codeload.github.com (codeload.github.com)... 20.29.134.24
+Connecting to codeload.github.com (codeload.github.com)|20.29.134.24|:443... connected.
+HTTP request sent, awaiting response... 200 OK
+Length: unspecified [application/zip]
+Saving to: ‘proot-src.zip’
+
+     0K .......... .......... .......... .......... .......... 9.24M
+    50K .......... .......... .......... .......... .......... 9.61M
+   100K .......... .......... .......... .......... .......... 4.78M
+   150K .......... .......... .......... .......... .......... 15.4M
+   200K .......... .......... .......... .......... .......... 6.58M
+   250K .......... .......... .......... .......... .......... 7.11M
+   300K .......... .......... .......... .......... .......... 20.6M
+   350K .......... .......... .......... .......... .......... 7.81M
+   400K .......... .......... .......... .......... .......... 9.74M
+   450K .......... .......... .......... .......... .......... 6.72M
+   500K .......... .......... .......... .......... .......... 6.61M
+   550K .......... .......... .......... .......... .......... 8.80M
+   600K .......... .......... .......... .                     25.6M=0.07s
+
+2026-12-06 16:50:05 (8.43 MB/s) - ‘proot-src.zip’ saved [646166]
+
+if [ -e .check_process_vm ]; then echo "#define HAVE_PROCESS_VM" > .check_process_vm.res; else echo "" > .check_process_vm.res; fi
+if [ -e .check_seccomp_filter ]; then echo "#define HAVE_SECCOMP_FILTER" > .check_seccomp_filter.res; else echo "" > .check_seccomp_filter.res; fi
+echo "/* This file is auto-generated, edit at your own risk.  */" > build.h
+echo "#ifndef BUILD_H"      >> build.h
+echo "#define BUILD_H"      >> build.h
+sh -c 'VERSION=$(git describe --tags --dirty --abbrev=8 --always 2>/dev/null); if [ ! -z "${VERSION}" ]; then printf "#undef VERSION\n#define VERSION \"${VERSION}\"\n"; fi;'    >> build.h
+cat .check_process_vm.res .check_seccomp_filter.res                      >> build.h
+echo "#endif /* BUILD_H */" >> build.h
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./cli/cli.c -o cli/cli.o
+./cli/cli.c:582:14: warning: unused variable 'pointers' [-Wunused-variable]
+  582 |         void *const pointers[] = { this_function, call_site };
+      |                     ^~~~~~~~
+1 warning generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./cli/proot.c -o cli/proot.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./cli/note.c -o cli/note.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/enter.c -o execve/enter.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/exit.c -o execve/exit.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/shebang.c -o execve/shebang.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/elf.c -o execve/elf.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/ldso.c -o execve/ldso.o
+./execve/ldso.c:108:8: warning: variable 'is_known' set but not used [-Wunused-but-set-variable]
+  108 |                 bool is_known = false;
+      |                      ^
+1 warning generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/auxv.c -o execve/auxv.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./execve/aoxp.c -o execve/aoxp.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/binding.c -o path/binding.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/glue.c -o path/glue.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/canon.c -o path/canon.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/f2fs-bug.c -o path/f2fs-bug.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/path.c -o path/path.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/proc.c -o path/proc.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./path/temp.c -o path/temp.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/seccomp.c -o syscall/seccomp.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/syscall.c -o syscall/syscall.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/chain.c -o syscall/chain.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/enter.c -o syscall/enter.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/exit.c -o syscall/exit.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/sysnum.c -o syscall/sysnum.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/socket.c -o syscall/socket.o
+./syscall/socket.c:248:10: warning: 'mktemp' is deprecated: mktemp is unsafe, use mkstemp or tmpfile instead [-Wdeprecated-declarations]
+  248 |                 (void) mktemp(alias->path);
+      |                        ^
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/usr/include/stdlib.h:165:66: note: 'mktemp' has been explicitly marked deprecated here
+  165 | char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
+      |                                                                  ^
+./syscall/socket.c:515:10: warning: 'mktemp' is deprecated: mktemp is unsafe, use mkstemp or tmpfile instead [-Wdeprecated-declarations]
+  515 |                 (void) mktemp(temporary);
+      |                        ^
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/usr/include/stdlib.h:165:66: note: 'mktemp' has been explicitly marked deprecated here
+  165 | char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
+      |                                                                  ^
+./syscall/socket.c:545:10: warning: 'mktemp' is deprecated: mktemp is unsafe, use mkstemp or tmpfile instead [-Wdeprecated-declarations]
+  545 |                 (void) mktemp(pending->shorter);
+      |                        ^
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/usr/include/stdlib.h:165:66: note: 'mktemp' has been explicitly marked deprecated here
+  165 | char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
+      |                                                                  ^
+3 warnings generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/heap.c -o syscall/heap.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/rlimit.c -o syscall/rlimit.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/pipe_shadow.c -o syscall/pipe_shadow.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./syscall/netlink_fds.c -o syscall/netlink_fds.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./tracee/tracee.c -o tracee/tracee.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./tracee/mem.c -o tracee/mem.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./tracee/reg.c -o tracee/reg.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./tracee/event.c -o tracee/event.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./tracee/seccomp.c -o tracee/seccomp.o
+./tracee/seccomp.c:350:7: warning: variable 'status' set but not used [-Wunused-but-set-variable]
+  350 |                 int status;
+      |                     ^
+./tracee/seccomp.c:662:29: warning: comparison of integers of different signs: 'gid_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+  662 |                 if (rxid != rxid_ && rxid != -1)
+      |                                      ~~~~ ^  ~~
+./tracee/seccomp.c:664:29: warning: comparison of integers of different signs: 'gid_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+  664 |                 if (exid != exid_ && exid != -1)
+      |                                      ~~~~ ^  ~~
+./tracee/seccomp.c:666:29: warning: comparison of integers of different signs: 'gid_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+  666 |                 if (sxid != sxid_ && sxid != -1)
+      |                                      ~~~~ ^  ~~
+./tracee/seccomp.c:655:12: warning: variable 'ret' is used uninitialized whenever 'if' condition is false [-Wsometimes-uninitialized]
+  655 |                 else if (sysnum == PR_setresgid)
+      |                          ^~~~~~~~~~~~~~~~~~~~~~
+./tracee/seccomp.c:657:7: note: uninitialized use occurs here
+  657 |                 if (ret) {  // EFAULT = address outside address space
+      |                     ^~~
+./tracee/seccomp.c:655:8: note: remove the 'if' if its condition is always true
+  655 |                 else if (sysnum == PR_setresgid)
+      |                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+  656 |                         ret = getresgid(&rxid_, &exid_, &sxid_);
+./tracee/seccomp.c:150:9: note: initialize the variable 'ret' to silence this warning
+  150 |         int ret;
+      |                ^
+      |                 = 0
+5 warnings generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./tracee/statx.c -o tracee/statx.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./ptrace/ptrace.c -o ptrace/ptrace.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./ptrace/user.c -o ptrace/user.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./ptrace/wait.c -o ptrace/wait.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/extension.c -o extension/extension.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/ashmem_memfd/ashmem_memfd.c -o extension/ashmem_memfd/ashmem_memfd.o
+./extension/ashmem_memfd/ashmem_memfd.c:42:12: warning: call to undeclared library function 'strcmp' with type 'int (const char *, const char *)'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+   42 |                 if (0 == strcmp(assume_unsupported, "1")) {
+      |                          ^
+./extension/ashmem_memfd/ashmem_memfd.c:42:12: note: include the header <string.h> or explicitly provide a declaration for 'strcmp'
+./extension/ashmem_memfd/ashmem_memfd.c:179:3: warning: call to undeclared library function 'memset' with type 'void *(void *, int, unsigned long)'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+  179 |                 memset(state, 0, sizeof(*state));
+      |                 ^
+./extension/ashmem_memfd/ashmem_memfd.c:179:3: note: include the header <string.h> or explicitly provide a declaration for 'memset'
+./extension/ashmem_memfd/ashmem_memfd.c:172:96: warning: unused parameter 'data2' [-Wunused-parameter]
+  172 | int ashmem_memfd_callback(Extension *extension, ExtensionEvent event, intptr_t data1, intptr_t data2)
+      |                                                                                                ^
+3 warnings generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/kompat/kompat.c -o extension/kompat/kompat.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/chown.c -o extension/fake_id0/chown.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/getsockopt.c -o extension/fake_id0/getsockopt.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/sendmsg.c -o extension/fake_id0/sendmsg.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/socket.c -o extension/fake_id0/socket.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/open.c -o extension/fake_id0/open.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/unlink.c -o extension/fake_id0/unlink.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/rename.c -o extension/fake_id0/rename.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/chmod.c -o extension/fake_id0/chmod.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/utimensat.c -o extension/fake_id0/utimensat.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/access.c -o extension/fake_id0/access.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/exec.c -o extension/fake_id0/exec.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/link.c -o extension/fake_id0/link.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/symlink.c -o extension/fake_id0/symlink.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/mk.c -o extension/fake_id0/mk.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/stat.c -o extension/fake_id0/stat.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/helper_functions.c -o extension/fake_id0/helper_functions.o
+./extension/fake_id0/helper_functions.c:243:3: warning: misleading indentation; statement is not part of the previous 'else' [-Wmisleading-indentation]
+  243 |                 emulated_gid = config->egid;
+      |                 ^
+./extension/fake_id0/helper_functions.c:241:2: note: previous statement is here
+  241 |         else
+      |         ^
+1 warning generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fake_id0/fake_id0.c -o extension/fake_id0/fake_id0.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/hidden_files/hidden_files.c -o extension/hidden_files/hidden_files.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/mountinfo/mountinfo.c -o extension/mountinfo/mountinfo.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/port_switch/port_switch.c -o extension/port_switch/port_switch.o
+./extension/port_switch/port_switch.c:174:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+  174 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+      |                                                                                                    ^
+./extension/port_switch/port_switch.c:145:121: note: declared here
+  145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+      |                                                                                                                         ^
+./extension/port_switch/port_switch.c:182:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+  182 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+      |                                                                                                    ^
+./extension/port_switch/port_switch.c:145:121: note: declared here
+  145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+      |                                                                                                                         ^
+./extension/port_switch/port_switch.c:204:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+  204 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+      |                                                                                                    ^
+./extension/port_switch/port_switch.c:145:121: note: declared here
+  145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+      |                                                                                                                         ^
+./extension/port_switch/port_switch.c:212:100: warning: sizeof on array function parameter will return size of 'long *' instead of 'long[]' [-Wsizeof-array-argument]
+  212 |                     write_data(tracee, peek_reg(tracee, CURRENT, SYSARG_2), socketcall_arg2, sizeof(socketcall_arg2));
+      |                                                                                                    ^
+./extension/port_switch/port_switch.c:145:121: note: declared here
+  145 | void mod_port(Tracee *tracee, bool is_socketcall, bool is_bind, bool is_udp, struct sockaddr_storage *my_sockaddr, long socketcall_arg2[]) {   
+      |                                                                                                                         ^
+4 warnings generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/sysvipc/sysvipc.c -o extension/sysvipc/sysvipc.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/sysvipc/sysvipc_msg.c -o extension/sysvipc/sysvipc_msg.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/sysvipc/sysvipc_sem.c -o extension/sysvipc/sysvipc_sem.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/sysvipc/sysvipc_shm.c -o extension/sysvipc/sysvipc_shm.o
+./extension/sysvipc/sysvipc_shm.c:828:10: warning: 'mktemp' is deprecated: mktemp is unsafe, use mkstemp or tmpfile instead [-Wdeprecated-declarations]
+  828 |                 (void) mktemp(path);
+      |                        ^
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/../sysroot/usr/include/stdlib.h:165:66: note: 'mktemp' has been explicitly marked deprecated here
+  165 | char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
+      |                                                                  ^
+1 warning generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/link2symlink/link2symlink.c -o extension/link2symlink/link2symlink.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./extension/fix_symlink_size/fix_symlink_size.c -o extension/fix_symlink_size/fix_symlink_size.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./loader/loader.c -o loader/loader.o  -fPIC -ffreestanding 
+./loader/loader.c:253:5: warning: inline asm clobber list contains reserved registers: SP [-Winline-asm]
+  253 |                                 BRANCH(stmt->start.stack_pointer, stmt->start.entry_point);
+      |                                 ^
+./loader/assembly-arm64.h:32:3: note: expanded from macro 'BRANCH'
+   32 |                 "// Restore initial stack pointer.      \n\t"   \
+      |                 ^
+./loader/loader.c:253:5: note: Reserved registers on the clobber list may not be preserved across the asm statement, and clobbering them may lead to undefined behaviour.
+./loader/assembly-arm64.h:32:3: note: expanded from macro 'BRANCH'
+   32 |                 "// Restore initial stack pointer.      \n\t"   \
+      |                 ^
+1 warning generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./loader/assembly.S -o loader/assembly.o  -fPIC -ffreestanding 
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang  -o loader/loader loader/loader.o loader/assembly.o -static -nostdlib -Wl,--build-id=none,-Ttext=0x5400000000,--rosegment,-z,noexecstack
+readelf -s loader/loader | awk -f loader/loader-info.awk > loader/loader-info.c
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./loader/loader-info.c -o loader/loader-info.o
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./loader/loader.c -o loader/loader-m32.o -m32 -fPIC -ffreestanding 
+./loader/loader.c:253:5: warning: inline asm clobber list contains reserved registers: SP, PC [-Winline-asm]
+  253 |                                 BRANCH(stmt->start.stack_pointer, stmt->start.entry_point);
+      |                                 ^
+./loader/assembly-arm.h:32:3: note: expanded from macro 'BRANCH'
+   32 |                 "// Restore initial stack pointer.      \n\t"   \
+      |                 ^
+./loader/loader.c:253:5: note: Reserved registers on the clobber list may not be preserved across the asm statement, and clobbering them may lead to undefined behaviour.
+./loader/assembly-arm.h:32:3: note: expanded from macro 'BRANCH'
+   32 |                 "// Restore initial stack pointer.      \n\t"   \
+      |                 ^
+1 warning generated.
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/include -DARG_MAX=131072 -DVERSION='"5.1.107.104"' -Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations -Wall -Wextra -O2 "-DPROOT_UNBUNDLE_LOADER=\"../libexec/proot\"" -MD -c ./loader/assembly.S -o loader/assembly-m32.o -m32 -fPIC -ffreestanding 
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -m32 -o loader/loader-m32 loader/loader-m32.o loader/assembly-m32.o -static -nostdlib -Wl,--build-id=none,-Ttext=0x20000000,--rosegment,-z,noexecstack
+/usr/local/lib/android/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -o proot cli/cli.o cli/proot.o cli/note.o execve/enter.o execve/exit.o execve/shebang.o execve/elf.o execve/ldso.o execve/auxv.o execve/aoxp.o path/binding.o path/glue.o path/canon.o path/f2fs-bug.o path/path.o path/proc.o path/temp.o syscall/seccomp.o syscall/syscall.o syscall/chain.o syscall/enter.o syscall/exit.o syscall/sysnum.o syscall/socket.o syscall/heap.o syscall/rlimit.o syscall/pipe_shadow.o syscall/netlink_fds.o tracee/tracee.o tracee/mem.o tracee/reg.o tracee/event.o tracee/seccomp.o tracee/statx.o ptrace/ptrace.o ptrace/user.o ptrace/wait.o extension/extension.o extension/ashmem_memfd/ashmem_memfd.o extension/kompat/kompat.o extension/fake_id0/chown.o extension/fake_id0/getsockopt.o extension/fake_id0/sendmsg.o extension/fake_id0/socket.o extension/fake_id0/open.o extension/fake_id0/unlink.o extension/fake_id0/rename.o extension/fake_id0/chmod.o extension/fake_id0/utimensat.o extension/fake_id0/access.o extension/fake_id0/exec.o extension/fake_id0/link.o extension/fake_id0/symlink.o extension/fake_id0/mk.o extension/fake_id0/stat.o extension/fake_id0/helper_functions.o extension/fake_id0/fake_id0.o extension/hidden_files/hidden_files.o extension/mountinfo/mountinfo.o extension/port_switch/port_switch.o extension/sysvipc/sysvipc.o extension/sysvipc/sysvipc_msg.o extension/sysvipc/sysvipc_sem.o extension/sysvipc/sysvipc_shm.o extension/link2symlink/link2symlink.o extension/fix_symlink_size/fix_symlink_size.o loader/loader-info.o -L/tmp/prootbuild.Dxf1BT/build/static-aarch64/root/lib -ltalloc -Wl,-z,noexecstack
+install -D proot /tmp/prootbuild.Dxf1BT/build/root-aarch64/root/bin/proot
+install -D loader/loader ../libexec/proot/loader
+install -D loader/loader-m32 ../libexec/proot/loader32
+rm .check_seccomp_filter.o .check_process_vm.o .check_seccomp_filter .check_process_vm
+=== built (termux/proot v5.1.107.104 + talloc 2.1.14 static) ===
+/tmp/proot-bin:
+total 320
+drwxr-xr-x  3 runner runner   4096 Dec  6 16:50 .
+drwxrwxrwt 15 root   root     4096 Dec  6 16:50 ..
+drwxr-xr-x  3 runner runner   4096 Dec  6 16:50 libexec
+-rwxr-xr-x  1 runner runner 312568 Dec  6 16:50 proot
+
+/tmp/proot-bin/libexec/proot:
+total 36
+drwxr-xr-x 2 runner runner  4096 Dec  6 16:50 .
+drwxr-xr-x 3 runner runner  4096 Dec  6 16:50 ..
+-rwxr-xr-x 1 runner runner 17728 Dec  6 16:50 loader
+-rwxr-xr-x 1 runner runner  5860 Dec  6 16:50 loader32
