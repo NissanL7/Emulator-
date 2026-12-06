@@ -153,22 +153,78 @@ class NxDesktopTest {
     // ---- round 70: input-truth protocol (RAW + cursor-position encodings) ----
 
     @Test
-    fun `clientToServer requests RAW and cursor-position encodings`() {
+    fun `clientToServer requests RAW + RichCursor + cursor-position encodings`() {
         val out = java.io.ByteArrayOutputStream()
         java.io.DataOutputStream(out).use { d -> PcVncClient.clientToServer(d, 1024, 576) }
         val b = out.toByteArray()
         // layout: 4 (SetPixelFormat hdr) + 16 (pixel format) + 2 (SetEncodings hdr) = 22
         val count = ((b[22].toInt() and 0xFF) shl 8) or (b[23].toInt() and 0xFF)
-        assertEquals(2, count)
+        assertEquals(3, count)
         // first encoding: RAW = 0x00000000
         assertEquals(0, b[24].toInt()); assertEquals(0, b[25].toInt())
         assertEquals(0, b[26].toInt()); assertEquals(0, b[27].toInt())
-        // second encoding: TigerVNC cursor position 0x574d5666 (big-endian 57 4d 56 66).
-        // Round 72: the r70 "-223" guess was DesktopSize — feedback never existed.
-        assertEquals(0x57, b[28].toInt() and 0xFF)
-        assertEquals(0x4d, b[29].toInt() and 0xFF)
-        assertEquals(0x56, b[30].toInt() and 0xFF)
-        assertEquals(0x66, b[31].toInt() and 0xFF)
+        // second encoding: RichCursor -239 = 0xFFFFFF11 (big-endian)
+        assertEquals(0xFF, b[28].toInt() and 0xFF)
+        assertEquals(0xFF, b[29].toInt() and 0xFF)
+        assertEquals(0xFF, b[30].toInt() and 0xFF)
+        assertEquals(0x11, b[31].toInt() and 0xFF)
+        // third encoding: TigerVNC cursor position 0x574d5666 (big-endian 57 4d 56 66).
+        assertEquals(0x57, b[32].toInt() and 0xFF)
+        assertEquals(0x4d, b[33].toInt() and 0xFF)
+        assertEquals(0x56, b[34].toInt() and 0xFF)
+        assertEquals(0x66, b[35].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `readFrameUpdate decodes a RichCursor shape with bitmask`() {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeByte(0); d.writeByte(0); d.writeShort(1)
+            // rect: x=1 y=2 (hotspot), 2x1 cursor, encoding -239
+            d.writeShort(1); d.writeShort(2); d.writeShort(2); d.writeShort(1)
+            d.writeInt(-239)
+            // 2 BGRX pixels: red-ish and green-ish
+            d.write(byteArrayOf(0x10, 0x20, 0x30, 0x00, 0x40, 0x50, 0x60, 0x00))
+            // mask: stride ceil(2/8)=1, 1 row: bits 1,0 -> only pixel 0 opaque
+            d.write(byteArrayOf(0x80.toByte()))
+        }
+        var shapeArgb: IntArray? = null
+        var shapeW = 0; var shapeH = 0; var shapeHotX = 0; var shapeHotY = 0
+        val inS = java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray()))
+        assertEquals(0, inS.readUnsignedByte())
+        PcVncClient.readFrameUpdate(
+            inS,
+            { _, _, _, _, _ -> },
+            { _, _ -> },
+            { argb, w, h, hx, hy -> shapeArgb = argb; shapeW = w; shapeH = h; shapeHotX = hx; shapeHotY = hy },
+        )
+        assertEquals(2, shapeW); assertEquals(1, shapeH)
+        assertEquals(1, shapeHotX); assertEquals(2, shapeHotY) // rect x/y = the hotspot
+        // pixel 0 opaque red: 0xFF302010; pixel 1 masked OUT: 0x00605040
+        assertEquals(0xFF302010L.toInt(), shapeArgb!![0])
+        assertEquals(0x00605040L.toInt(), shapeArgb!![1])
+    }
+
+    @Test
+    fun `readFrameUpdate decodes CursorWithAlpha without mask`() {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).use { d ->
+            d.writeByte(0); d.writeByte(0); d.writeShort(1)
+            d.writeShort(0); d.writeShort(0); d.writeShort(1); d.writeShort(1)
+            d.writeInt(-314)
+            d.write(byteArrayOf(0x10, 0x20, 0x30, 0x40.toByte())) // BGRA
+        }
+        var argb: IntArray? = null
+        val inS = java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray()))
+        assertEquals(0, inS.readUnsignedByte())
+        PcVncClient.readFrameUpdate(
+            inS,
+            { _, _, _, _, _ -> },
+            { _, _ -> },
+            { a, _, _, _, _ -> argb = a },
+        )
+        // BGRA 10 20 30 40 -> 0x40302010
+        assertEquals(0x40302010L.toInt(), argb!![0])
     }
 
     @Test

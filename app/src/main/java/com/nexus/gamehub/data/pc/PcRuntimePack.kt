@@ -292,7 +292,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 71 (RFB PointerEvent fixed to the spec's 6 bytes — THE mouse root cause; + app-menu run channel /nexusrom/.nxrun; desktop explorer opens Z:\\nexusrom via the Windows path)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 73 (LOCAL CURSOR: the client requests RichCursor -239 + cursor-position 0x574d5666 — Xvnc stops painting the arrow into the framebuffer and the app draws it at the REAL reported position; Xvnc -Log *:stderr:100 so .xvnc.log shows the full server-side protocol truth)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -404,7 +404,7 @@ if [ -n "${'$'}3" ]; then
         echo "[nxprobe] display| in-app display: starting built-in Xvnc under box64 (:0 1024x576, VNC 127.0.0.1:5900)"
         echo "[nxprobe] display| xkbcomp: usr/bin/xkbcomp $([ -e /usr/bin/xkbcomp ] && echo present || echo MISSING), shim xkbcomp.bin $([ -e /usr/bin/xkbcomp.bin ] && echo ACTIVE || echo not-applied) - Xvnc spawns xkbcomp directly; the app replaces the ELF with a bash->box64 wrapper (r58: Xvnc died 'Failed to activate virtual core keyboard' without it)"
         rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null
-        BOX64_EMULATED_LIBS=libgnutls.so.30 "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp >/nexusrom/.xvnc.log 2>&1 &
+        BOX64_EMULATED_LIBS=libgnutls.so.30 "${'$'}3" /usr/bin/Xvnc :0 -geometry 1024x576 -depth 32 -rfbport 5900 -localhost -SecurityTypes None -AlwaysShared -nolisten tcp -Log "*:stderr:100" >/nexusrom/.xvnc.log 2>&1 &
         XVNCWAIT=0
         while [ "${'$'}XVNCWAIT" -lt 90 ]; do
           [ -S /tmp/.X11-unix/X0 ] && break

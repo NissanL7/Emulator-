@@ -247,6 +247,21 @@ fun PCDesktopScreen(
     var cursorFeedback by remember { mutableStateOf(0) }
     var reconnects by remember { mutableStateOf(0) }
     var streamAttemptMs by remember { mutableStateOf(0L) }
+    // Round 73: the REAL cursor shape (RichCursor rect) — Xvnc stops painting the
+    // arrow into the framebuffer and hands us shape + hotspot; we draw it locally
+    // at the real reported position, like every real VNC viewer.
+    var cursorImage by remember { mutableStateOf<CursorImageData?>(null) }
+    // Round 73: input self-test result line (Logs dialog).
+    var selfTestText by remember { mutableStateOf("") }
+
+    class CursorImageData(
+        val argb: IntArray,
+        val w: Int,
+        val h: Int,
+        val hotX: Int,
+        val hotY: Int,
+        val img: android.graphics.Bitmap,
+    )
     // True while a finger is actively driving the pointer (drags send relative
     // moves from the model) — cursor-position reports are applied to the model
     // only OUTSIDE a drag, so async reports never fight the in-flight deltas.
@@ -444,6 +459,7 @@ fun PCDesktopScreen(
             vncBmp = null
             cursorGuest = null
             guestReal = null
+            cursorImage = null
             return@LaunchedEffect
         }
         if (!xvncSocketUp) return@LaunchedEffect
@@ -458,6 +474,7 @@ fun PCDesktopScreen(
                     vncBmp = null
                     cursorGuest = null
                     guestReal = null
+                    cursorImage = null
                 }
                 streamAttemptMs = now
                 val nc = PcVncClient(
@@ -484,6 +501,12 @@ fun PCDesktopScreen(
                         if (!inputDragging.get()) {
                             touchpadMouse?.teleport(gx, gy)
                             cursorGuest = gx to gy
+                        }
+                    },
+                    onCursorImage = { argb, cw, ch, hx, hy ->
+                        runCatching {
+                            val bmp = Bitmap.createBitmap(argb, cw, ch, Bitmap.Config.ARGB_8888)
+                            cursorImage = CursorImageData(argb, cw, ch, hx, hy, bmp)
                         }
                     },
                     onStatus = { vncStatus = it },
@@ -766,9 +789,10 @@ fun PCDesktopScreen(
             }
         }
 
-        // ---- the local cursor dot (r65) — now tracks the TOUCHPAD cursor, not just
-        // the finger, so the Winlator-style mouse has live visual feedback. The dot
-        // uses the SAME magnifier transform as the frame (zoom around the cursor).
+        // ---- the local cursor: ROUND 73 draws the REAL Windows cursor shape
+        // (RichCursor) at the real reported position — same magnifier transform as
+        // the frame; a faint dot marks the exact click point. Fallback = the r65
+        // white dot when no shape has arrived yet.
         val cg = cursorGuest
         Canvas(Modifier.fillMaxSize()) {
             val b = vncBmp
@@ -780,8 +804,26 @@ fun PCDesktopScreen(
                 val dx = (sx - b.width * scale) / 2f + cg.first * (scale - scaleM)
                 val dy = (sy - b.height * scale) / 2f + cg.second * (scale - scaleM)
                 val c = Offset(dx + cg.first * scaleM, dy + cg.second * scaleM)
-                drawCircle(Color.Black, radius = 11f, center = c)
-                drawCircle(Color(0xFFE8F0FF), radius = 7f, center = c)
+                val ci = cursorImage
+                if (ci != null && ci.w > 0 && ci.h > 0) {
+                    // The arrow's TIP is the hotspot: top-left = cursor - hotspot.
+                    val left = (dx + (cg.first - ci.hotX) * scaleM).toInt()
+                    val top = (dy + (cg.second - ci.hotY) * scaleM).toInt()
+                    drawImage(
+                        ci.img.asImageBitmap(),
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(ci.w, ci.h),
+                        dstOffset = IntOffset(left, top),
+                        dstSize = IntSize(
+                            (ci.w * scaleM).toInt().coerceAtLeast(1),
+                            (ci.h * scaleM).toInt().coerceAtLeast(1),
+                        ),
+                    )
+                    drawCircle(Color(0x66FFFFFF), radius = 3f, center = c)
+                } else {
+                    drawCircle(Color.Black, radius = 11f, center = c)
+                    drawCircle(Color(0xFFE8F0FF), radius = 7f, center = c)
+                }
             }
             // Round 71 SCREEN EFFECT: a scanlines overlay (Winlator's screen-effect
             // menu entry) — subtle horizontal lines over the desktop.
@@ -852,7 +894,7 @@ fun PCDesktopScreen(
                 color = Color(0xB30A0A14),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 8.dp),
+                    .padding(top = 44.dp),
             ) {
                 Text(
                     "Z:\\nexusrom = your games · Install EXE -> Imported · double-click inside Windows",
@@ -1352,6 +1394,37 @@ fun PCDesktopScreen(
                                     color = if (off > 40) NexusColors.Amber else MaterialTheme.colorScheme.primary,
                                 )
                             }
+                        }
+                        vc?.lastInputError?.let {
+                            Text(
+                                "last input write error: $it",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NexusColors.Red,
+                            )
+                        }
+                        // ROUND 73 INPUT SELF-TEST: one tap → one pointer event to
+                        // (10,10) → did the server report the move back? Decides
+                        // client-side vs server-side in a single step.
+                        Button(onClick = {
+                            val c2 = vncClient
+                            if (c2 == null) {
+                                selfTestText = "self-test: no display client"
+                            } else {
+                                val before = cursorFeedback
+                                c2.pointerButtons(10, 10, 0)
+                                selfTestText = "self-test: event to (10,10) written — waiting for server feedback…"
+                                scope.launch {
+                                    kotlinx.coroutines.delay(2500)
+                                    val after = cursorFeedback
+                                    selfTestText = "self-test: event to (10,10) WRITTEN · " +
+                                        "server position feedback before=$before after=$after" +
+                                        (if (after > before) " → INPUT PATH LIVE"
+                                         else " → server did NOT report the move (input dropped server-side)")
+                                }
+                            }
+                        }) { Text("Run input self-test") }
+                        if (selfTestText.isNotBlank()) {
+                            Text(selfTestText, style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.height(8.dp))
                         if (chainLogTail.isNotEmpty()) {

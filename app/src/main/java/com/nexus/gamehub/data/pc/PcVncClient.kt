@@ -30,6 +30,11 @@ class PcVncClient(
     // so the desktop UI can prove the input actually reaches the PC (and sync the
     // touchpad cursor to the guest's arrow).
     private val onCursorPosition: (x: Int, y: Int) -> Unit = { _, _ -> },
+    // Round 73: the CURSOR SHAPE (RichCursor / CursorWithAlpha rect) — with a cursor
+    // encoding requested, Xvnc STOPS painting the arrow into the framebuffer and
+    // hands the shape + hotspot to us; the desktop draws it locally at the real
+    // reported position (how every real VNC viewer works).
+    private val onCursorImage: (argb: IntArray, w: Int, h: Int, hotX: Int, hotY: Int) -> Unit = { _, _, _, _, _ -> },
 ) {
     /** Round 70: stream liveness — true after the handshake, false once the read loop
      *  ends (server closed, socket error, handshake failure). The desktop screen
@@ -45,6 +50,12 @@ class PcVncClient(
 
     @Volatile
     var sentKeyEvents: Long = 0
+        private set
+
+    /** Round 73: the LAST input write failure (null = never failed) — surfaced in
+     *  the desktop's Logs dialog so a silently-dying input path is visible. */
+    @Volatile
+    var lastInputError: String? = null
         private set
 
     @Volatile private var running = false
@@ -73,6 +84,7 @@ class PcVncClient(
                             inp,
                             { x, y, rw, rh, px -> onFrame(x, y, rw, rh, px) },
                             { cx, cy -> onCursorPosition(cx, cy) },
+                            { argb, cw, ch, hx, hy -> onCursorImage(argb, cw, ch, hx, hy) },
                         )
                         1 -> { // SetColourMapEntries (never sent to a trueColor client; consume safely)
                             inp.skipBytes(1)
@@ -122,7 +134,7 @@ class PcVncClient(
                 o.write(pointerEventBytes(x, y, pressed))
                 o.flush()
                 sentPointerEvents++
-            }
+            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
         }
     }
 
@@ -139,7 +151,7 @@ class PcVncClient(
                 o.write(pointerEventBytesMask(x, y, buttons))
                 o.flush()
                 sentPointerEvents++
-            }
+            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
         }
     }
 
@@ -164,7 +176,7 @@ class PcVncClient(
                 o.write(keyEventBytes(keysym, pressed))
                 o.flush()
                 sentKeyEvents++
-            }
+            }.onFailure { lastInputError = it.message ?: it.javaClass.simpleName }
         }
     }
 
@@ -208,11 +220,20 @@ class PcVncClient(
          */
         const val CURSOR_POS_ENCODING = 0x574d5666
 
-        /** Client → server setup: force 32bpp LE RGB, RAW+cursor-position encodings,
-         *  first full update. The cursor-position encoding makes the server report
-         *  the REAL guest pointer on every move — the desktop's touchpad model and
-         *  click placement sync to it (round 72; the r70 -223 guess was DesktopSize
-         *  and never produced feedback). */
+        /**
+         * Round 73: LOCAL CURSOR. encodings.h: RichCursor = -239, CursorWithAlpha =
+         * -314. Requesting a cursor encoding flips TigerVNC's `supportsLocalCursor`:
+         * needRenderedCursor() then returns FALSE — the server STOPS painting the
+         * arrow into the framebuffer (the visible-arrow evidence in every r63-r72
+         * screenshot was the server telling us "you have no local cursor") and
+         * instead sends the cursor SHAPE + hotspot, which we draw locally at the
+         * REAL reported position. This is exactly how real VNC viewers work.
+         */
+        const val RICH_CURSOR_ENCODING = -239
+        const val CURSOR_ALPHA_ENCODING = -314
+
+        /** Client → server setup: force 32bpp LE RGB, RAW + local-cursor + cursor-
+         *  position encodings, first full update (round 73). */
         fun clientToServer(out: DataOutputStream, w: Int, h: Int) {
             out.write(0); out.write(0); out.write(0); out.write(0) // SetPixelFormat: type + 3 padding
             out.write(32) // bits-per-pixel
@@ -223,7 +244,7 @@ class PcVncClient(
             out.write(16); out.write(8); out.write(0) // shifts R/G/B
             out.write(0); out.write(0); out.write(0) // padding
             out.write(2); out.write(0) // SetEncodings + padding
-            out.writeShort(2); out.writeInt(0); out.writeInt(CURSOR_POS_ENCODING) // RAW + cursor position
+            out.writeShort(3); out.writeInt(0); out.writeInt(RICH_CURSOR_ENCODING); out.writeInt(CURSOR_POS_ENCODING)
             out.write(3); out.write(0) // FramebufferUpdateRequest, incremental = 0
             out.writeShort(0); out.writeShort(0); out.writeShort(w); out.writeShort(h)
             out.flush()
@@ -279,14 +300,16 @@ class PcVncClient(
                 ((buf[i + 1].toInt() and 0xFF) shl 8) or
                 (buf[i].toInt() and 0xFF)
 
-        /** Reads ONE FramebufferUpdate and delivers each RAW rect (and cursor-position
-         *  pseudo-rects through [onCursorPos], round 72 — TigerVNC sends a ZERO-PAYLOAD
-         *  rect with encoding 0x574d5666 whose x/y IS the real pointer position).
-         *  DesktopSize (-223) and LastRect (-224) are ignored (no payload). */
+        /** Reads ONE FramebufferUpdate and delivers each RAW rect (and the round-73
+         *  pseudo-rects): cursor-position (0x574d5666, zero payload, x/y = the REAL
+         *  pointer), RichCursor (-239: BGRX pixels + MSB-first bitmask → ARGB) and
+         *  CursorWithAlpha (-314: BGRA pixels, no mask) carry the cursor shape +
+         *  hotspot (rect x/y). DesktopSize (-223) and LastRect (-224) are ignored. */
         fun readFrameUpdate(
             inp: DataInputStream,
             onRect: (Int, Int, Int, Int, IntArray) -> Unit,
             onCursorPos: (Int, Int) -> Unit = { _, _ -> },
+            onCursorImage: (argb: IntArray, w: Int, h: Int, hotX: Int, hotY: Int) -> Unit = { _, _, _, _, _ -> },
         ) {
             inp.skipBytes(1) // padding
             val rects = inp.readUnsignedShort()
@@ -308,7 +331,37 @@ class PcVncClient(
                     // DesktopSize / LastRect: header only, no pixel payload — ignore.
                     continue
                 }
-                require(enc == 0) { "non-raw encoding $enc — server ignored the RAW+cursorpos set" }
+                if (enc == RICH_CURSOR_ENCODING || enc == CURSOR_ALPHA_ENCODING) {
+                    // Cursor shape. RichCursor: w*h*4 BGRX pixels + ceil(w/8)*h
+                    // bitmask (bit 0x80 of byte (y*stride + x/8) = opaque).
+                    // CursorWithAlpha: w*h*4 BGRA pixels, no mask.
+                    val count = w * h
+                    val buf = ByteArray(count * 4)
+                    inp.readFully(buf)
+                    val mask = if (enc == RICH_CURSOR_ENCODING) {
+                        val m = ByteArray(((w + 7) / 8) * h)
+                        inp.readFully(m)
+                        m
+                    } else null
+                    val argb = IntArray(count)
+                    for (i in 0 until count) {
+                        val px = i * 4
+                        val alpha = if (mask != null) {
+                            val bit = (mask[(i / w) * ((w + 7) / 8) + (i % w) / 8].toInt()
+                                shr (7 - (i % w) % 8)) and 1
+                            if (bit == 1) 0xFF shl 24 else 0
+                        } else {
+                            (buf[px + 3].toInt() and 0xFF) shl 24
+                        }
+                        argb[i] = alpha or
+                            ((buf[px + 2].toInt() and 0xFF) shl 16) or
+                            ((buf[px + 1].toInt() and 0xFF) shl 8) or
+                            (buf[px].toInt() and 0xFF)
+                    }
+                    onCursorImage(argb, w, h, x, y) // rect x/y = the hotspot
+                    continue
+                }
+                require(enc == 0) { "non-raw encoding $enc — server ignored the RAW+cursor set" }
                 val count = w * h
                 val buf = ByteArray(count * 4)
                 inp.readFully(buf)
