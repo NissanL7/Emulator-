@@ -1,0 +1,1174 @@
+package com.nexus.gamehub.ui.pc
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.StatFs
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.nexus.gamehub.data.pc.PcSessionLauncher
+import com.nexus.gamehub.data.pc.PcVncClient
+import com.nexus.gamehub.data.pc.PcVncKeysyms
+import com.nexus.gamehub.di.AppContainer
+import com.nexus.gamehub.ui.theme.NexusColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.RandomAccessFile
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.min
+
+/**
+ * NX DESKTOP (round 69) — the DEDICATED Windows-PC place, reachable from the slider
+ * drawer ("Windows Desktop"), independent of any game: opening it boots the persistent
+ * Windows desktop (wine explorer /desktop on the in-app Xvnc display — the r66-r68
+ * WINDOWS DESKTOP MODE chain) and drives it Winlator-style:
+ *
+ *  - TOUCHPAD mouse (default, Winlator-like): one-finger drag moves the guest cursor
+ *    (sensitivity-scaled), a quick tap clicks AT THE CURSOR, a two-finger tap
+ *    right-clicks, a two-finger vertical drag is the scroll wheel. DIRECT mode keeps
+ *    the classic r63 finger==pointer behavior.
+ *  - NX toolbar (right edge): keyboard panel (IME text + sticky Ctrl/Alt/Shift/Win +
+ *    full key rows), L/R/M click + wheel buttons, Ctrl+Alt+Del, Install-EXE picker
+ *    (SAF -> Z:\nexusrom\Imported), storage manager, live logs, restart/stop/exit.
+ *  - Storage: pack (rootfs+wineprefix) and Z:\nexusrom sizes, device free space,
+ *    per-file delete.
+ *  - Internet pill: proot shares the host network stack, so any Win32 networked app
+ *    connects — the pill mirrors real connectivity from ConnectivityManager.
+ *
+ * The session is the r67 single-session-guarded one: leaving the screen KEEPS the PC
+ * running (it is a computer, not a game — reattach on return), Stop is explicit.
+ */
+
+/** Bounded tail of a possibly-huge guest log (same trick as the console screen). */
+private fun tailLines(f: File, max: Int): List<String> {
+    if (!f.isFile) return emptyList()
+    val len = f.length()
+    if (len == 0L) return emptyList()
+    val start = (len - 16_000).coerceAtLeast(0)
+    return RandomAccessFile(f, "r").use { raf ->
+        raf.seek(start)
+        val buf = ByteArray((len - start).toInt())
+        raf.readFully(buf)
+        String(buf, Charsets.UTF_8).split('\n')
+            .map { it.trimEnd('\r') }
+            .filter { it.isNotBlank() }
+            .takeLast(max)
+    }
+}
+
+private fun netUp(context: Context): Boolean = runCatching {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+    caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}.getOrDefault(false)
+
+private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (i >= 0 && c.moveToFirst()) c.getString(i) else null
+    }
+}.getOrNull()
+
+private data class StorageSnapshot(
+    val packBytes: Long,
+    val packFiles: Int,
+    val romsBytes: Long,
+    val romsFiles: Int,
+    val freeBytes: Long,
+    val files: List<Pair<String, Long>>,
+)
+
+private val ChipShape = RoundedCornerShape(14.dp)
+private val PanelColor = Color(0xF20A0A14)
+
+@Composable
+private fun ToolIcon(icon: ImageVector, desc: String, tint: Color = Color.White, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun KeyChip(label: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+    ) {
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun StickyKeyChip(label: String, active: Boolean, onToggle: () -> Unit) {
+    TextButton(
+        onClick = onToggle,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+    ) {
+        Text(
+            label,
+            color = if (active) Color.Black else Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Surface(
+            color = if (active) Color.White else Color.Transparent,
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.padding(start = 2.dp).size(8.dp),
+        ) {}
+    }
+}
+
+@Composable
+fun PCDesktopScreen(
+    container: AppContainer,
+    onExit: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // ---- session state (single-session-guarded launcher, r67) ----
+    var session by remember { mutableStateOf<PcSessionLauncher.Session?>(null) }
+    var started by remember { mutableStateOf(false) }
+    var exitCode by remember { mutableStateOf<Int?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    val consoleLines = remember { mutableStateListOf<String>() }
+
+    // ---- display (in-app Xvnc, desktop mode is forced here) ----
+    var xvncSocketUp by remember { mutableStateOf(false) }
+    var xvncWaitSec by remember { mutableStateOf(0) }
+    var vncClient by remember { mutableStateOf<PcVncClient?>(null) }
+    var vncBmp by remember { mutableStateOf<Bitmap?>(null) }
+    var vncTick by remember { mutableStateOf(0) }
+    var vncStatus by remember { mutableStateOf("") }
+    var cursorGuest by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var touchpadMouse by remember { mutableStateOf<TouchpadMouse?>(null) }
+
+    // ---- Winlator-style input ----
+    var mouseMode by remember { mutableStateOf("touchpad") }
+    var stickyCtrl by remember { mutableStateOf(false) }
+    var stickyAlt by remember { mutableStateOf(false) }
+    var stickyShift by remember { mutableStateOf(false) }
+    var stickyWin by remember { mutableStateOf(false) }
+    var showKeyboard by remember { mutableStateOf(false) }
+    var imeText by remember { mutableStateOf("") }
+
+    // ---- panels ----
+    var toolbarOpen by remember { mutableStateOf(true) }
+    var showLogs by remember { mutableStateOf(false) }
+    var showStorage by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
+    var storage by remember { mutableStateOf<StorageSnapshot?>(null) }
+    var storageTick by remember { mutableStateOf(0) }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    var chainLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
+    var xvncLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
+    var netOk by remember { mutableStateOf<Boolean?>(null) }
+    var clockText by remember { mutableStateOf("") }
+
+    fun activeMods(): List<Int> = buildList {
+        if (stickyCtrl) add(PcVncKeysyms.CONTROL_L)
+        if (stickyAlt) add(PcVncKeysyms.ALT_L)
+        if (stickyShift) add(PcVncKeysyms.SHIFT_L)
+        if (stickyWin) add(PcVncKeysyms.SUPER_L)
+    }
+
+    fun guestCursor(): Pair<Int, Int> {
+        val b = vncBmp
+        val tp = touchpadMouse ?: TouchpadMouse(b?.width ?: 1024, b?.height ?: 576)
+        return tp.pos
+    }
+
+    /** Click an arbitrary button-mask at the cursor, wrapped in sticky modifiers. */
+    fun sendClick(buttons: Int) {
+        val (gx, gy) = guestCursor()
+        val mods = activeMods()
+        mods.forEach { vncClient?.key(it, true) }
+        vncClient?.clickButtons(gx, gy, buttons)
+        mods.forEach { vncClient?.key(it, false) }
+    }
+
+    fun sendWheel(up: Boolean) {
+        val (gx, gy) = guestCursor()
+        vncClient?.scroll(gx, gy, up)
+    }
+
+    fun sendCad() {
+        val (gx, gy) = guestCursor()
+        vncClient?.key(PcVncKeysyms.CONTROL_L, true)
+        vncClient?.key(PcVncKeysyms.ALT_L, true)
+        vncClient?.key(PcVncKeysyms.DELETE, true)
+        vncClient?.pointerButtons(gx, gy, 0)
+        vncClient?.key(PcVncKeysyms.DELETE, false)
+        vncClient?.key(PcVncKeysyms.ALT_L, false)
+        vncClient?.key(PcVncKeysyms.CONTROL_L, false)
+    }
+
+    fun sendText(t: String) {
+        val mods = activeMods()
+        mods.forEach { vncClient?.key(it, true) }
+        for (ch in t) {
+            when {
+                ch == '\n' -> {
+                    vncClient?.key(PcVncKeysyms.RETURN, true)
+                    vncClient?.key(PcVncKeysyms.RETURN, false)
+                }
+                ch == '\t' -> {
+                    vncClient?.key(PcVncKeysyms.TAB, true)
+                    vncClient?.key(PcVncKeysyms.TAB, false)
+                }
+                ch.code in 0x20..0x7E -> {
+                    vncClient?.key(ch.code, true)
+                    vncClient?.key(ch.code, false)
+                }
+            }
+        }
+        mods.forEach { vncClient?.key(it, false) }
+    }
+
+    fun startDesktop() {
+        started = true
+        errorText = null
+        exitCode = null
+        consoleLines.clear()
+        // This screen IS the desktop — force the r66 WINDOWS DESKTOP MODE layer.
+        PcSessionLauncher.setDisplayAddress(context, "vncdesktop")
+        scope.launch {
+            val exe = withContext(Dispatchers.IO) {
+                NxDsk.desktopSessionExe(File(context.filesDir, "roms/pc"))
+            }
+            val result = container.pcSessionLauncher.start(exe.absolutePath) { line ->
+                if (consoleLines.size >= 300) consoleLines.removeRange(0, 100)
+                consoleLines.add(line)
+            }
+            if (result.session != null) {
+                session = result.session
+                // r62 lesson: never block the main thread on waitFor.
+                exitCode = withContext(Dispatchers.IO) {
+                    container.pcSessionLauncher.waitFor(result.session)
+                }
+            } else {
+                errorText = result.error ?: "could not start"
+            }
+        }
+    }
+
+    fun stopDesktop() {
+        session?.let { container.pcSessionLauncher.stop(it) }
+        session = null
+        exitCode = null
+    }
+
+    // Attach to a live PC (e.g. started earlier and left running) or boot one.
+    LaunchedEffect(Unit) {
+        val live = container.pcSessionLauncher.activeSession
+        if (live != null) {
+            started = true
+            session = live
+        } else if (!started) {
+            startDesktop()
+        }
+    }
+
+    // Xvnc liveness — host-side socket poll (r56 ground truth, independent of logs).
+    LaunchedEffect(session != null, exitCode == null) {
+        val live = session != null && exitCode == null
+        if (!live) {
+            xvncSocketUp = false
+            xvncWaitSec = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            xvncSocketUp = PcSessionLauncher.xvncSocketFile(context).exists()
+            if (xvncSocketUp) break
+            delay(1000)
+            xvncWaitSec++
+        }
+    }
+
+    // VNC client lifecycle: connect as soon as the X server's socket exists.
+    LaunchedEffect(xvncSocketUp, session != null, exitCode == null) {
+        val live = session != null && exitCode == null
+        if (live && xvncSocketUp && vncClient == null) {
+            val c = PcVncClient(
+                onReady = { w, h ->
+                    vncBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    touchpadMouse = TouchpadMouse(w, h)
+                    cursorGuest = w / 2 to h / 2
+                    vncStatus = "connected ${w}x${h}"
+                },
+                onFrame = { x, y, w, h, px ->
+                    vncBmp?.setPixels(px, 0, w, x, y, w, h)
+                    vncTick++
+                },
+                onStatus = { vncStatus = it },
+            )
+            vncClient = c
+            c.start()
+        }
+        if (!live && vncClient != null) {
+            vncClient?.stop()
+            vncClient = null
+            vncBmp = null
+            cursorGuest = null
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { vncClient?.stop() }
+    }
+
+    // Live app-read log mirrors (r59/r64 trick): /nexusrom IS roms/pc on the host fs.
+    LaunchedEffect(session != null) {
+        while (session != null) {
+            val dir = File(context.filesDir, "roms/pc")
+            xvncLogTail = runCatching {
+                tailLines(File(dir, ".xvnc.log"), 10)
+            }.getOrDefault(emptyList())
+            chainLogTail = runCatching {
+                tailLines(File(dir, ".nxchain.out"), 14)
+            }.getOrDefault(emptyList())
+            delay(1000)
+        }
+    }
+
+    // Internet pill (proot shares the host network stack).
+    LaunchedEffect(Unit) {
+        while (true) {
+            netOk = netUp(context)
+            delay(5000)
+        }
+    }
+
+    // PC-style clock in the status chip.
+    LaunchedEffect(Unit) {
+        while (true) {
+            clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            delay(20_000)
+        }
+    }
+
+    // Storage manager data (pack incl. rootfs+wineprefix, Z:\nexusrom, free space).
+    LaunchedEffect(showStorage, storageTick) {
+        if (!showStorage) return@LaunchedEffect
+        storage = withContext(Dispatchers.IO) {
+            val pack = container.pcRuntimeInstaller.packStats()
+            val roms = File(context.filesDir, "roms/pc")
+            var rb = 0L
+            var rc = 0
+            roms.walkBottomUp().forEach { if (it.isFile) { rb += it.length(); rc++ } }
+            val free = runCatching { StatFs(context.filesDir.absolutePath).availableBytes }.getOrDefault(0L)
+            val listing = roms.listFiles()
+                ?.filter { it.isFile }
+                ?.sortedByDescending { it.length() }
+                ?.map { it.name to it.length() }
+                ?: emptyList()
+            StorageSnapshot(pack?.first ?: 0L, pack?.second ?: 0, rb, rc, free, listing)
+        }
+    }
+
+    // Install EXE / data files: SAF pick -> Z:\nexusrom\Imported (visible in the
+    // ALREADY-RUNNING explorer instantly — /nexusrom is a live host-dir bind).
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val msg = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val roms = File(context.filesDir, "roms/pc")
+                        val dir = NxDsk.importedDir(roms).apply { mkdirs() }
+                        val name = queryDisplayName(context, uri)
+                            ?: "imported_${System.currentTimeMillis()}.exe"
+                        val dest = File(dir, NxDsk.safeFileName(name))
+                        context.contentResolver.openInputStream(uri)!!.use { inp ->
+                            dest.outputStream().use { inp.copyTo(it) }
+                        }
+                        "Copied to Z:\\nexusrom\\Imported\\${dest.name} — open it inside Windows and double-click to install."
+                    }.getOrElse { "Import failed: ${it.message ?: it.javaClass.simpleName}" }
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val stateText = when {
+        exitCode != null -> "desktop exited (code $exitCode)"
+        session == null && errorText != null -> "could not start"
+        session == null -> "booting the PC…"
+        !xvncSocketUp -> "X server starting… (${xvncWaitSec}s)"
+        vncBmp == null -> "display ready — connecting…"
+        else -> "desktop READY"
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF05050A)),
+    ) {
+        // ---- the Windows desktop itself: stable Canvas (draw-phase redraw per frame,
+        // so the gesture handler is NEVER remounted mid-drag) + letterboxed drawImage.
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(mouseMode) {
+                    fun geomScale(): Float {
+                        val b = vncBmp
+                        val sx = size.width.toFloat()
+                        val sy = size.height.toFloat()
+                        if (b == null || b.width == 0 || b.height == 0) return 1f
+                        return min(sx / b.width, sy / b.height)
+                    }
+                    fun guestPoint(p: Offset): Pair<Int, Int> {
+                        val b = vncBmp ?: return 0 to 0
+                        val sx = size.width.toFloat()
+                        val sy = size.height.toFloat()
+                        val scale = min(sx / b.width, sy / b.height)
+                        val dx = (sx - b.width * scale) / 2f
+                        val dy = (sy - b.height * scale) / 2f
+                        val vx = ((p.x - dx) / scale).toInt().coerceIn(0, b.width - 1)
+                        val vy = ((p.y - dy) / scale).toInt().coerceIn(0, b.height - 1)
+                        return vx to vy
+                    }
+                    if (mouseMode == "direct") {
+                        // Classic r63 mode: the finger IS the pointer (press/move/release).
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            val (vx0, vy0) = guestPoint(down.position)
+                            cursorGuest = vx0 to vy0
+                            touchpadMouse?.teleport(vx0, vy0)
+                            vncClient?.pointer(vx0, vy0, true)
+                            var last = down.position
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val c = ev.changes.firstOrNull() ?: break
+                                if (c.pressed) {
+                                    last = c.position
+                                    val (vx, vy) = guestPoint(last)
+                                    cursorGuest = vx to vy
+                                    touchpadMouse?.teleport(vx, vy)
+                                    vncClient?.pointer(vx, vy, true)
+                                } else break
+                            }
+                            val (vx1, vy1) = guestPoint(last)
+                            cursorGuest = vx1 to vy1
+                            vncClient?.pointer(vx1, vy1, false)
+                        }
+                    } else {
+                        // Winlator TOUCHPAD mode: drag moves the cursor, tap clicks at
+                        // the cursor, two-finger tap = right click, two-finger vertical
+                        // drag = scroll wheel.
+                        awaitEachGesture {
+                            val b = vncBmp ?: return@awaitEachGesture
+                            val tp = touchpadMouse
+                                ?: TouchpadMouse(b.width, b.height).also { touchpadMouse = it }
+                            val down = awaitFirstDown()
+                            val t0 = down.uptimeMillis
+                            var lastT = t0
+                            var prev = down.position
+                            var moved = 0f
+                            var multi = false
+                            var scrollAnchor = 0f
+                            var scrollConsumed = 0f
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val pressed = ev.changes.filter { it.pressed }
+                                if (pressed.isEmpty()) {
+                                    lastT = ev.changes.firstOrNull()?.uptimeMillis ?: t0
+                                    break
+                                }
+                                lastT = pressed.first().uptimeMillis
+                                if (pressed.size >= 2) {
+                                    if (!multi) {
+                                        multi = true
+                                        scrollAnchor = pressed.first().position.y
+                                        scrollConsumed = 0f
+                                    }
+                                    val dy = pressed.first().position.y - scrollAnchor
+                                    val steps = ((dy - scrollConsumed) / TouchpadMouse.SCROLL_STEP_PX).toInt()
+                                    if (steps != 0) {
+                                        val dir = steps > 0
+                                        repeat(abs(steps)) { vncClient?.scroll(tp.x, tp.y, dir) }
+                                        scrollConsumed += steps * TouchpadMouse.SCROLL_STEP_PX
+                                    }
+                                } else if (multi) {
+                                    // One finger of the pair lifted: re-anchor so the
+                                    // position JUMP never scrolls or moves the cursor.
+                                    scrollAnchor = pressed.first().position.y
+                                    scrollConsumed = 0f
+                                } else {
+                                    val c = pressed.first()
+                                    val d = c.position - prev
+                                    moved += d.getDistance()
+                                    val (gx, gy) = tp.moveBy(d.x, d.y, geomScale())
+                                    prev = c.position
+                                    cursorGuest = gx to gy
+                                    vncClient?.pointerButtons(gx, gy, 0)
+                                }
+                            }
+                            val dt = lastT - t0
+                            if (moved <= TouchpadMouse.TAP_MAX_PX && dt <= TouchpadMouse.TAP_MAX_MS) {
+                                sendClick(if (multi) NxDesktop.MASK_RIGHT else NxDesktop.MASK_LEFT)
+                            }
+                        }
+                    }
+                },
+        ) {
+            val b = vncBmp
+            if (b != null) {
+                val sx = size.width.toFloat()
+                val sy = size.height.toFloat()
+                val scale = min(sx / b.width, sy / b.height)
+                val dw = (b.width * scale).toInt().coerceAtLeast(1)
+                val dh = (b.height * scale).toInt().coerceAtLeast(1)
+                val dx = ((sx - dw) / 2f).toInt()
+                val dy = ((sy - dh) / 2f).toInt()
+                drawImage(
+                    b.asImageBitmap(),
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(b.width, b.height),
+                    dstOffset = IntOffset(dx, dy),
+                    dstSize = IntSize(dw, dh),
+                )
+            }
+        }
+
+        // ---- the local cursor dot (r65) — now tracks the TOUCHPAD cursor, not just
+        // the finger, so the Winlator-style mouse has live visual feedback.
+        val cg = cursorGuest
+        Canvas(Modifier.fillMaxSize()) {
+            val b = vncBmp
+            if (b != null && cg != null) {
+                val sx = size.width.toFloat()
+                val sy = size.height.toFloat()
+                val scale = min(sx / b.width, sy / b.height)
+                val dx = (sx - b.width * scale) / 2f
+                val dy = (sy - b.height * scale) / 2f
+                val c = Offset(dx + cg.first * scale, dy + cg.second * scale)
+                drawCircle(Color.Black, radius = 11f, center = c)
+                drawCircle(Color(0xFFE8F0FF), radius = 7f, center = c)
+            }
+        }
+
+        // ---- status chip (PC look: round tag, state, internet, clock) ----
+        Surface(
+            shape = ChipShape,
+            color = PanelColor,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "NX DESKTOP r${NxDsk.ROUND}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    stateText,
+                    color = when {
+                        stateText.endsWith("READY") -> MaterialTheme.colorScheme.primary
+                        exitCode != null || errorText != null -> NexusColors.Red
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Icon(
+                    if (netOk == true) Icons.Filled.Wifi else Icons.Filled.WifiOff,
+                    contentDescription = if (netOk == true) "Internet available" else "No internet",
+                    tint = if (netOk == true) Color(0xFF7CE38B) else NexusColors.Red,
+                    modifier = Modifier.size(14.dp),
+                )
+                if (clockText.isNotBlank()) {
+                    Text(
+                        clockText,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+        }
+
+        // ---- desktop usage hint (only once the desktop is actually painting) ----
+        if (vncBmp != null) {
+            Surface(
+                shape = ChipShape,
+                color = Color(0xB30A0A14),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp),
+            ) {
+                Text(
+                    "Z:\\nexusrom = your games · Install EXE -> Imported · double-click inside Windows",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+
+        // ---- error banner ----
+        if (errorText != null) {
+            Surface(
+                shape = ChipShape,
+                color = Color(0xCC3A0A0A),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 40.dp)
+                    .fillMaxWidth(0.9f),
+            ) {
+                Text(
+                    errorText ?: "",
+                    color = NexusColors.Red,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
+
+        // ---- boot / reconnect card (no desktop pixels yet) ----
+        if (vncBmp == null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = PanelColor,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(0.86f),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(18.dp),
+                ) {
+                    Text(
+                        "NX DESKTOP r${NxDsk.ROUND}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (exitCode == null && errorText == null) {
+                        CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                    }
+                    Text(
+                        stateText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Text(
+                        "Your phone is becoming a Windows PC. The desktop paints BLACK at " +
+                            "first — the taskbar and explorer (Z:\\nexusrom) appear within " +
+                            "~1 minute on first boot. Stay here.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { startDesktop() }) {
+                            Text(if (session == null) "Boot the PC" else "Restart desktop")
+                        }
+                        if (session != null) {
+                            OutlinedButton(onClick = { stopDesktop() }) { Text("Stop") }
+                        }
+                        TextButton(onClick = onExit) { Text("Exit") }
+                    }
+                    TextButton(onClick = { showHelp = true }) {
+                        Text("How do I use this PC?", color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+
+        // ---- NX toolbar (right edge) ----
+        if (toolbarOpen) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = PanelColor,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp)
+                    .fillMaxHeight(0.72f)
+                    .width(52.dp),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    ToolIcon(Icons.Filled.ChevronRight, "Hide toolbar") { toolbarOpen = false }
+                    ToolIcon(
+                        Icons.Filled.Keyboard,
+                        if (showKeyboard) "Hide keyboard" else "Keyboard",
+                        tint = if (showKeyboard) MaterialTheme.colorScheme.primary else Color.White,
+                    ) { showKeyboard = !showKeyboard }
+                    ToolIcon(Icons.Filled.TouchApp, "Mouse mode: $mouseMode (toggle)") {
+                        mouseMode = if (mouseMode == "touchpad") "direct" else "touchpad"
+                        Toast.makeText(
+                            context,
+                            if (mouseMode == "touchpad")
+                                "Touchpad: drag=move, tap=click, 2-finger tap=right click, 2-finger drag=scroll"
+                            else
+                                "Direct: your finger is the pointer",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    // Mouse buttons — click at the cursor (Winlator's on-screen keys).
+                    KeyChip("L·click") { sendClick(NxDesktop.MASK_LEFT) }
+                    KeyChip("R·click") { sendClick(NxDesktop.MASK_RIGHT) }
+                    KeyChip("M·click") { sendClick(NxDesktop.MASK_MIDDLE) }
+                    KeyChip("wheel ▲") { sendWheel(true) }
+                    KeyChip("wheel ▼") { sendWheel(false) }
+                    KeyChip("Ctrl+Alt+Del") { sendCad() }
+                    ToolIcon(Icons.Filled.Add, "Install EXE / data file -> Z:\\nexusrom\\Imported") {
+                        importPicker.launch(arrayOf("*/*"))
+                    }
+                    ToolIcon(Icons.Filled.Storage, "Storage manager") { showStorage = true }
+                    ToolIcon(Icons.Filled.BugReport, "Logs and diagnostics") { showLogs = true }
+                    ToolIcon(Icons.Filled.Info, "Help") { showHelp = true }
+                    ToolIcon(Icons.Filled.Refresh, "Restart desktop") { startDesktop() }
+                    ToolIcon(Icons.Filled.Stop, "Stop the PC", tint = NexusColors.Red) { stopDesktop() }
+                    ToolIcon(Icons.Filled.Close, "Exit (desktop keeps running)") { onExit() }
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = PanelColor,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp),
+            ) {
+                ToolIcon(Icons.Filled.ChevronLeft, "Show toolbar") { toolbarOpen = true }
+            }
+        }
+
+        // ---- keyboard panel (IME text + sticky modifiers + key rows) ----
+        if (showKeyboard && vncBmp != null) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                color = PanelColor,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = imeText,
+                            onValueChange = { imeText = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("Type into Windows…", style = MaterialTheme.typography.bodySmall) },
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.White),
+                            singleLine = false,
+                        )
+                        Button(
+                            onClick = { sendText(imeText); imeText = "" },
+                            modifier = Modifier.padding(start = 6.dp),
+                        ) { Text("Send") }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        StickyKeyChip("Ctrl", stickyCtrl) { stickyCtrl = !stickyCtrl }
+                        StickyKeyChip("Alt", stickyAlt) { stickyAlt = !stickyAlt }
+                        StickyKeyChip("Shift", stickyShift) { stickyShift = !stickyShift }
+                        StickyKeyChip("Win", stickyWin) { stickyWin = !stickyWin }
+                        Spacer(Modifier.width(6.dp))
+                        KeyChip("Esc") {
+                            vncClient?.key(PcVncKeysyms.ESCAPE, true)
+                            vncClient?.key(PcVncKeysyms.ESCAPE, false)
+                        }
+                        KeyChip("Tab") {
+                            vncClient?.key(PcVncKeysyms.TAB, true)
+                            vncClient?.key(PcVncKeysyms.TAB, false)
+                        }
+                        KeyChip("Del") {
+                            vncClient?.key(PcVncKeysyms.DELETE, true)
+                            vncClient?.key(PcVncKeysyms.DELETE, false)
+                        }
+                        KeyChip("⏎") {
+                            vncClient?.key(PcVncKeysyms.RETURN, true)
+                            vncClient?.key(PcVncKeysyms.RETURN, false)
+                        }
+                        KeyChip("Home") {
+                            vncClient?.key(PcVncKeysyms.HOME, true)
+                            vncClient?.key(PcVncKeysyms.HOME, false)
+                        }
+                        KeyChip("End") {
+                            vncClient?.key(PcVncKeysyms.END, true)
+                            vncClient?.key(PcVncKeysyms.END, false)
+                        }
+                        KeyChip("PgUp") {
+                            vncClient?.key(PcVncKeysyms.PAGE_UP, true)
+                            vncClient?.key(PcVncKeysyms.PAGE_UP, false)
+                        }
+                        KeyChip("PgDn") {
+                            vncClient?.key(PcVncKeysyms.PAGE_DOWN, true)
+                            vncClient?.key(PcVncKeysyms.PAGE_DOWN, false)
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        KeyChip("←") {
+                            vncClient?.key(PcVncKeysyms.LEFT, true)
+                            vncClient?.key(PcVncKeysyms.LEFT, false)
+                        }
+                        KeyChip("↑") {
+                            vncClient?.key(PcVncKeysyms.UP, true)
+                            vncClient?.key(PcVncKeysyms.UP, false)
+                        }
+                        KeyChip("↓") {
+                            vncClient?.key(PcVncKeysyms.DOWN, true)
+                            vncClient?.key(PcVncKeysyms.DOWN, false)
+                        }
+                        KeyChip("→") {
+                            vncClient?.key(PcVncKeysyms.RIGHT, true)
+                            vncClient?.key(PcVncKeysyms.RIGHT, false)
+                        }
+                        listOf(
+                            "F1" to PcVncKeysyms.F1, "F2" to PcVncKeysyms.F2,
+                            "F3" to PcVncKeysyms.F3, "F4" to PcVncKeysyms.F4,
+                            "F5" to PcVncKeysyms.F5, "F6" to PcVncKeysyms.F6,
+                            "F7" to PcVncKeysyms.F7, "F8" to PcVncKeysyms.F8,
+                            "F9" to PcVncKeysyms.F9, "F10" to PcVncKeysyms.F10,
+                            "F11" to PcVncKeysyms.F11, "F12" to PcVncKeysyms.F12,
+                        ).forEach { (label, sym) ->
+                            KeyChip(label) {
+                                vncClient?.key(sym, true)
+                                vncClient?.key(sym, false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- help dialog ----
+        if (showHelp) {
+            AlertDialog(
+                onDismissRequest = { showHelp = false },
+                title = { Text("Using your NX Desktop") },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            "• This is a real persistent Windows desktop (wine explorer) on your " +
+                                "device's virtual screen. Leave the screen — it keeps running; " +
+                                "come back via the slider and it reattaches.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• MOUSE (Winlator-style): drag one finger to move the cursor, quick " +
+                                "tap = left click at the cursor, two-finger tap = right click, " +
+                                "two-finger vertical drag = scroll. The toolbar has L/R/M click " +
+                                "and wheel buttons too. Toggle Direct mode (finger = pointer) " +
+                                "with the mouse button.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• FILES: Z:\\nexusrom IS this app's games folder (roms/pc). Use " +
+                            "Install EXE (toolbar) to copy any installer from your phone into " +
+                            "Z:\\nexusrom\\Imported, then double-click it inside Windows.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• STORAGE: the storage dialog shows the runtime pack (rootfs + " +
+                            "wineprefix) size, the Z-drive size, free space, and lets you " +
+                            "delete files.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• INTERNET: Windows shares your phone's network — installers and " +
+                            "networked apps can go online. The pill in the status chip shows " +
+                            "real connectivity.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• KEYBOARD: the keyboard panel types straight into Windows; " +
+                            "Ctrl/Alt/Shift/Win are sticky and wrap your next click (e.g. " +
+                            "Ctrl + click = multi-select).",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• First boot after install is slow (wine compiles a lot) — the " +
+                            "desktop paints black for up to ~1 minute before the taskbar " +
+                            "appears.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Close") } },
+            )
+        }
+
+        // ---- logs dialog (chain + Xvnc + console mirrors) ----
+        if (showLogs) {
+            AlertDialog(
+                onDismissRequest = { showLogs = false },
+                title = { Text("Desktop logs") },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .height(340.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        if (chainLogTail.isNotEmpty()) {
+                            Text(
+                                "chain log (.nxchain.out — the desktop's own output):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                chainLogTail.joinToString("\n"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        if (xvncLogTail.isNotEmpty()) {
+                            Text(
+                                "Xvnc log (.xvnc.log):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                xvncLogTail.joinToString("\n"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        if (consoleLines.isNotEmpty()) {
+                            Text(
+                                "console (last 40 lines):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                consoleLines.takeLast(40).joinToString("\n"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                        if (chainLogTail.isEmpty() && xvncLogTail.isEmpty() && consoleLines.isEmpty()) {
+                            Text(
+                                "No output yet — the desktop is still booting.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                "nx-desktop-logs",
+                                (chainLogTail + xvncLogTail + consoleLines.takeLast(40)).joinToString("\n"),
+                            ),
+                        )
+                        Toast.makeText(context, "Logs copied", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy") }
+                },
+                dismissButton = { TextButton(onClick = { showLogs = false }) { Text("Close") } },
+            )
+        }
+
+        // ---- storage manager dialog ----
+        if (showStorage) {
+            AlertDialog(
+                onDismissRequest = { showStorage = false },
+                title = { Text("Storage") },
+                text = {
+                    val s = storage
+                    Column(
+                        modifier = Modifier
+                            .height(380.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (s == null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                                Text(
+                                    "  measuring…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        } else {
+                            Text(
+                                "Runtime pack (rootfs + wineprefix): ${NxDsk.humanBytes(s.packBytes)} " +
+                                    "(${s.packFiles} files)",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                "Z:\\nexusrom (games + Imported): ${NxDsk.humanBytes(s.romsBytes)} " +
+                                    "(${s.romsFiles} files)",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                "Device free space: ${NxDsk.humanBytes(s.freeBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Z-drive files (top level) — tap 🗑 to delete:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            s.files.forEach { (name, bytes) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            name,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = FontFamily.Monospace,
+                                        )
+                                        Text(
+                                            NxDsk.humanBytes(bytes),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDelete = name },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Delete $name",
+                                            tint = NexusColors.Red,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showStorage = false }) { Text("Close") } },
+            )
+        }
+
+        // ---- delete confirmation ----
+        if (pendingDelete != null) {
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("Delete file?") },
+                text = { Text("Delete Z:\\nexusrom\\$pendingDelete from storage? This cannot be undone.") },
+                confirmButton = {
+                    Button(onClick = {
+                        val name = pendingDelete
+                        pendingDelete = null
+                        if (name != null) {
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        File(File(context.filesDir, "roms/pc"), name).delete()
+                                        File(File(NxDsk.importedDir(File(context.filesDir, "roms/pc"))), name).delete()
+                                    }
+                                }
+                                storageTick++
+                                Toast.makeText(context, "Deleted $name", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }) { Text("Delete") }
+                },
+                dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            )
+        }
+    }
+}

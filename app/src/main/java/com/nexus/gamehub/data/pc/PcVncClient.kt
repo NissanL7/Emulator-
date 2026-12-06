@@ -98,6 +98,35 @@ class PcVncClient(
         }
     }
 
+    /**
+     * Round 69: explicit button-mask pointer event — right/middle clicks and the
+     * scroll wheel (buttons bit0=left, bit1=middle, bit2=right, bit3=wheel-up,
+     * bit4=wheel-down; masks live in NxDesktop, ui.pc). A mask of 0 is a plain
+     * move/hover — the touchpad mode's cursor motion uses it.
+     */
+    fun pointerButtons(x: Int, y: Int, buttons: Int) {
+        synchronized(writeLock) {
+            val o = out ?: return
+            runCatching {
+                o.write(pointerEventBytesMask(x, y, buttons))
+                o.flush()
+            }
+        }
+    }
+
+    /** Round 69: full click of an arbitrary button-mask at guest coordinates. */
+    fun clickButtons(x: Int, y: Int, buttons: Int) {
+        pointerButtons(x, y, buttons)
+        pointerButtons(x, y, 0)
+    }
+
+    /** Round 69: one wheel step at guest coordinates (up = wheel-away). */
+    fun scroll(x: Int, y: Int, up: Boolean) {
+        val mask = if (up) 8 else 16
+        pointerButtons(x, y, mask)
+        pointerButtons(x, y, 0)
+    }
+
     /** Round 64: guest keyboard — RFB KeyEvent (X keysym), press or release. */
     fun key(keysym: Int, pressed: Boolean) {
         synchronized(writeLock) {
@@ -160,17 +189,27 @@ class PcVncClient(
             out.flush()
         }
 
-        /** Round 63: RFB PointerEvent — type 5 + button-mask, 10 bytes (testable bytes). */
-        fun pointerEventBytes(x: Int, y: Int, pressed: Boolean): ByteArray = byteArrayOf(
+        /**
+         * Round 63: RFB PointerEvent — type 5 + button-mask, 10 bytes (testable bytes).
+         * Round 69: full button-mask variant (bit0=left, bit1=middle, bit2=right,
+         * bit3=wheel-up, bit4=wheel-down) so the desktop screen can right-click,
+         * middle-click and scroll-wheel — the classic pressed-boolean wrapper below
+         * is kept byte-identical for the r63 console overlay.
+         */
+        fun pointerEventBytesMask(x: Int, y: Int, buttons: Int): ByteArray = byteArrayOf(
             5,
-            (if (pressed) 1 else 0).toByte(),
+            (buttons and 0xFF).toByte(),
             ((x shr 8) and 0xFF).toByte(),
             (x and 0xFF).toByte(),
             ((y shr 8) and 0xFF).toByte(),
             (y and 0xFF).toByte(),
             0, 0, 0,
-            (if (pressed) 1 else 0).toByte(),
+            (buttons and 0xFF).toByte(),
         )
+
+        /** Round 63 compat wrapper: pressed boolean = left-button mask. */
+        fun pointerEventBytes(x: Int, y: Int, pressed: Boolean): ByteArray =
+            pointerEventBytesMask(x, y, if (pressed) 1 else 0)
 
         /** Round 64: RFB KeyEvent — type 4, down-flag, 2 pad bytes, big-endian keysym. */
         fun keyEventBytes(keysym: Int, pressed: Boolean): ByteArray = byteArrayOf(
@@ -223,4 +262,28 @@ object PcVncKeysyms {
     const val RIGHT = 0xFF53
     const val DOWN = 0xFF54
     const val SPACE = 0x0020
+
+    // Round 69 (NX desktop keyboard panel): navigation + sticky modifiers.
+    const val HOME = 0xFF50
+    const val PAGE_UP = 0xFF55
+    const val PAGE_DOWN = 0xFF56
+    const val END = 0xFF57
+    const val INSERT = 0xFF63
+    const val DELETE = 0xFFFF
+    const val SHIFT_L = 0xFFE1
+    const val CONTROL_L = 0xFFE3
+    const val ALT_L = 0xFFE9
+    const val SUPER_L = 0xFFEB // the Windows key
+    const val F1 = 0xFFBE
+    const val F2 = 0xFFBF
+    const val F3 = 0xFFC0
+    const val F4 = 0xFFC1
+    const val F5 = 0xFFC2
+    const val F6 = 0xFFC3
+    const val F7 = 0xFFC4
+    const val F8 = 0xFFC5
+    const val F9 = 0xFFC6
+    const val F10 = 0xFFC7
+    const val F11 = 0xFFC8
+    const val F12 = 0xFFC9
 }

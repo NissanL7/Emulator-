@@ -1,0 +1,174 @@
+package com.nexus.gamehub.ui.pc
+
+import com.nexus.gamehub.data.pc.PcVncClient
+import com.nexus.gamehub.data.pc.PcVncKeysyms
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.File.createTempFile
+
+/**
+ * Round 69 (NX DESKTOP): the dedicated Windows-desktop screen's pure pieces —
+ * the Winlator-style touchpad mouse math, the RFB button masks/byte framing,
+ * the desktop session anchor file, and human-readable storage sizes.
+ */
+class NxDesktopTest {
+
+    // ---- RFB button masks (Winlator-style mouse: L/R/M click + wheel) ----
+
+    @Test
+    fun `rfb button mask bits`() {
+        assertEquals(0x01, NxDesktop.MASK_LEFT)
+        assertEquals(0x02, NxDesktop.MASK_MIDDLE)
+        assertEquals(0x04, NxDesktop.MASK_RIGHT)
+        assertEquals(0x08, NxDesktop.MASK_WHEEL_UP)
+        assertEquals(0x10, NxDesktop.MASK_WHEEL_DOWN)
+        assertEquals(0x08, NxDesktop.wheelMask(true))
+        assertEquals(0x10, NxDesktop.wheelMask(false))
+    }
+
+    @Test
+    fun `pointer event mask bytes`() {
+        fun maskByte(buttons: Int) = PcVncClient.pointerEventBytesMask(512, 288, buttons)[1].toInt() and 0xFF
+        assertEquals(1, maskByte(NxDesktop.MASK_LEFT))
+        assertEquals(2, maskByte(NxDesktop.MASK_MIDDLE))
+        assertEquals(4, maskByte(NxDesktop.MASK_RIGHT))
+        assertEquals(8, maskByte(NxDesktop.MASK_WHEEL_UP))
+        assertEquals(16, maskByte(NxDesktop.MASK_WHEEL_DOWN))
+        // A 0-mask pointer event is a plain move/hover (touchpad cursor motion).
+        assertEquals(0, maskByte(0))
+    }
+
+    @Test
+    fun `pressed boolean wrapper stays byte-compatible with r63`() {
+        val press = PcVncClient.pointerEventBytes(512, 288, true)
+        val release = PcVncClient.pointerEventBytes(512, 288, false)
+        assertEquals(1, press[1].toInt() and 0xFF)
+        assertEquals(0, release[1].toInt() and 0xFF)
+        assertEquals(press.size, release.size)
+        assertEquals(10, press.size)
+        // x = 512 BE at [2..3], y = 288 BE at [4..5]
+        assertEquals(2, press[2].toInt())
+        assertEquals(0, press[3].toInt())
+        assertEquals(1, press[4].toInt())
+        assertEquals(32, press[5].toInt())
+    }
+
+    @Test
+    fun `key event framing for sticky modifiers`() {
+        val down = PcVncClient.keyEventBytes(PcVncKeysyms.SUPER_L, true)
+        assertEquals(0x00, down[4])
+        assertEquals(0x00, down[5])
+        assertEquals(0xFF.toByte(), down[6])
+        assertEquals(0xEB.toByte(), down[7])
+        assertEquals(1, down[1])
+        val up = PcVncClient.keyEventBytes(PcVncKeysyms.CONTROL_L, false)
+        assertEquals(0xE3.toByte(), up[7])
+        assertEquals(0, up[1])
+    }
+
+    @Test
+    fun `round 69 keysym constants`() {
+        assertEquals(0xFFE1, PcVncKeysyms.SHIFT_L)
+        assertEquals(0xFFE3, PcVncKeysyms.CONTROL_L)
+        assertEquals(0xFFE9, PcVncKeysyms.ALT_L)
+        assertEquals(0xFFEB, PcVncKeysyms.SUPER_L)
+        assertEquals(0xFFFF, PcVncKeysyms.DELETE)
+        assertEquals(0xFF50, PcVncKeysyms.HOME)
+        assertEquals(0xFF57, PcVncKeysyms.END)
+        assertEquals(0xFF55, PcVncKeysyms.PAGE_UP)
+        assertEquals(0xFF56, PcVncKeysyms.PAGE_DOWN)
+        assertEquals(0xFFBE, PcVncKeysyms.F1)
+        assertEquals(0xFFC9, PcVncKeysyms.F12)
+    }
+
+    // ---- Winlator-style touchpad cursor ----
+
+    @Test
+    fun `touchpad cursor starts centered and clamped`() {
+        val m = TouchpadMouse(1024, 576)
+        assertEquals(512 to 288, m.pos)
+        val clamped = TouchpadMouse(2, 2)
+        assertEquals(1 to 1, clamped.pos)
+    }
+
+    @Test
+    fun `touchpad drag scales by sensitivity over letterbox scale`() {
+        val m = TouchpadMouse(1024, 576, TouchpadMouse.DEFAULT_SENSITIVITY)
+        // scale 2.0 screen-px per guest-px: 20 screen px = 10 guest px * 1.7 = 17
+        val (x, y) = m.moveBy(20f, 20f, 2f)
+        assertEquals(529, x)
+        assertEquals(305, y)
+    }
+
+    @Test
+    fun `touchpad drag never leaves the guest frame`() {
+        val m = TouchpadMouse(1024, 576)
+        repeat(100) { m.moveBy(5000f, 5000f, 0.5f) }
+        assertEquals(1023 to 575, m.pos)
+        repeat(100) { m.moveBy(-5000f, -5000f, 0.5f) }
+        assertEquals(0 to 0, m.pos)
+    }
+
+    @Test
+    fun `touchpad teleport and center`() {
+        val m = TouchpadMouse(1024, 576)
+        m.teleport(10, 10)
+        assertEquals(10 to 10, m.pos)
+        assertEquals(512 to 288, m.center())
+        // degenerate scale must not divide by zero
+        m.moveBy(10f, 10f, 0f)
+        assertTrue(m.x > 512)
+    }
+
+    @Test
+    fun `sensitivity is clamped`() {
+        assertEquals(TouchpadMouse.MIN_SENSITIVITY, TouchpadMouse(100, 100, 0.1f).sensitivity)
+        assertEquals(TouchpadMouse.MAX_SENSITIVITY, TouchpadMouse(100, 100, 9f).sensitivity)
+    }
+
+    @Test
+    fun `tap thresholds are Winlator-sane`() {
+        assertTrue(TouchpadMouse.TAP_MAX_MS in 150..350)
+        assertTrue(TouchpadMouse.TAP_MAX_PX in 6f..20f)
+        assertTrue(TouchpadMouse.SCROLL_STEP_PX in 24f..80f)
+    }
+
+    // ---- desktop session anchor + storage helpers ----
+
+    @Test
+    fun `desktop session anchor is created idempotently`() {
+        val tmp = createTempDir()
+        try {
+            val romsPc = File(tmp, "roms/pc")
+            val exe1 = NxDsk.desktopSessionExe(romsPc)
+            assertTrue(exe1.isFile)
+            assertEquals(romsPc, exe1.parentFile)
+            val stamp = exe1.readText()
+            val exe2 = NxDsk.desktopSessionExe(romsPc)
+            assertEquals(exe1, exe2)
+            assertEquals(stamp, exe2.readText())
+            // The imported-folder helper lives INSIDE the Z-drive.
+            assertTrue(NxDsk.importedDir(romsPc).path.endsWith("Imported"))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `safe file name sanitizes picked SAF names`() {
+        assertEquals("setup.exe", NxDsk.safeFileName("setup.exe"))
+        assertEquals("my game (2).exe", NxDsk.safeFileName("my game (2).exe"))
+        assertEquals("weird__name.exe", NxDsk.safeFileName("weird/\$*name.exe"))
+        assertEquals("imported.bin", NxDsk.safeFileName("   "))
+    }
+
+    @Test
+    fun `human bytes formatting`() {
+        assertEquals("512 B", NxDsk.humanBytes(512))
+        assertEquals("1 KB", NxDsk.humanBytes(1024))
+        assertTrue(NxDsk.humanBytes(5 * 1024 * 1024).endsWith("MB"))
+        assertTrue(NxDsk.humanBytes(3L * 1024 * 1024 * 1024).endsWith("GB"))
+    }
+}

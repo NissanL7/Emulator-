@@ -1,0 +1,81 @@
+# NX DESKTOP — the dedicated "use your phone like a PC" place
+
+> Round 69 mindmap. The desktop is no longer a feature buried in the PC-console top bar:
+> it is a **top-level destination in the slider (drawer)**, boots on one tap, and is
+> driven **Winlator-style** — touchpad mouse, on-screen keys, storage manager, installer
+> picker, internet status.
+
+```mermaid
+mindmap
+  root((NX Desktop<br/>a real PC on your phone))
+    Entry point
+      Slider drawer item<br/>"Windows Desktop"
+      One tap boots the PC<br/>no game required
+      Persistent: survives leaving the screen
+    The desktop screen
+      Fullscreen Windows desktop<br/>wine explorer /desktop on in-app Xvnc
+      Status bar chip<br/>round · session state · internet · clock
+      NX toolbar (right edge)
+        Keyboard panel
+          IME text field → guest keys
+          Sticky Ctrl Alt Shift Win
+          Esc Tab Del Enter arrows<br/>Home End PgUp PgDn F1–F12
+        Mouse
+          Winlator touchpad mode<br/>drag=move · tap=click<br/>2-finger tap=right click<br/>2-finger drag=scroll
+          Direct mode (classic r63)
+          On-screen L · R · M buttons
+          Wheel up / down buttons
+          Sticky modifiers wrap clicks
+        Ctrl+Alt+Del
+        Install EXE
+          SAF file picker
+          copies to Z:\nexusrom\Imported
+          double-click it inside Windows
+        Storage manager
+          pack size (rootfs + wineprefix)
+          Z:\nexusrom size
+          device free space
+          per-file delete
+        Logs and diagnostics
+          chain log tail (.nxchain.out)
+          Xvnc log tail
+          copy to clipboard
+        Restart · Stop · Exit
+    Mouse like Winlator
+      Touchpad mode is DEFAULT
+      local cursor dot (r65) tracks it
+      sensitivity 1.7x, clamped to guest frame
+      click lands at the CURSOR not the finger
+    Storage
+      Z:\nexusrom = app files/roms/pc
+      Imported subfolder for picked files
+      wine prefix inside rootfs
+    Internet
+      proot shares the host network stack
+      status pill from ConnectivityManager
+      any Win32 networked app can connect
+    Shipped later
+      P2 host-side run-in-desktop<br/>taskmgr · cmd · explorer targets
+      P2 desktop shortcuts for games (.lnk)
+      P2 Win32 browser shortcut story
+      P3 resolution picker · rotation · gamepad
+```
+
+## Phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| **P1 — the place (r69)** | Slider entry, dedicated fullscreen desktop screen, Winlator mouse (touchpad + direct), toolbar (keys/mouse/wheel/CAD), Install-EXE picker → `Z:\nexusrom\Imported`, storage manager, internet pill, logs | **shipped r69** |
+| P2 — desktop superpowers | Host-side "run in desktop" targets (`taskmgr`, `cmd`, `explorer Z:\…`), real desktop shortcuts (.lnk) for imported games, packaged Win32 browser story | planned |
+| P3 — comfort | Desktop resolution/orientation picker, gamepad-to-mouse mapping, multi-monitor-ish sizing, clipboard sync dialog | planned |
+
+## Acceptance criteria for r69 (what to verify on device)
+
+1. Slider shows **"Windows Desktop"**; tapping it boots the PC without picking a game.
+2. The desktop screen shows a **fullscreen Windows desktop** (black first, taskbar + explorer within ~1 min — unchanged r68 behavior).
+3. **Winlator mouse**: dragging one finger moves the cursor (with the r65 dot); a quick tap clicks; a two-finger tap right-clicks; two-finger vertical drag scrolls. Toolbar L/R/M buttons and wheel buttons work in both mouse modes.
+4. **Keyboard button** opens the key panel: typing in the text field types into Windows; Ctrl/Alt/Shift/Win are sticky and wrap the next click.
+5. **Install EXE** copies any picked file to `Z:\nexusrom\Imported` — visible immediately in the already-running explorer.
+6. **Storage** dialog shows pack + Z-drive sizes and device free space, with per-file delete.
+7. **Internet** pill reflects real connectivity (wine shares the host network).
+8. Leaving the screen keeps the desktop running; returning reattaches to it (single-session guard r67 still guarantees one desktop).

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.GetApp
 import androidx.compose.material.icons.filled.Home
@@ -98,6 +99,8 @@ object Routes {
     const val PERFORMANCE = "performance"
     const val PC = "pc"
     const val PC_CONSOLE = "pcconsole/{id}"
+    // Round 69: the DEDICATED Windows-PC place (slider entry, no game required).
+    const val PC_DESKTOP = "pcdesktop"
     const val REMOTE = "remote"
     const val PLATFORMS = "platforms"
     const val ANDROID_GAMES = "android"
@@ -117,6 +120,8 @@ private val drawerItems = listOf(
     NavItem(Routes.LIBRARY, "Game Library", Icons.Filled.VideogameAsset),
     NavItem(Routes.EMULATOR, "Emulator", Icons.Filled.Gamepad),
     NavItem(Routes.PC, "PC Compatibility", Icons.Filled.Computer),
+    // Round 69: the desktop is its OWN place in the slider — one tap boots the PC.
+    NavItem(Routes.PC_DESKTOP, "Windows Desktop", Icons.Filled.DesktopWindows),
     NavItem(Routes.REMOTE, "Remote Gaming", Icons.Filled.CloudSync),
     NavItem(Routes.PLATFORMS, "Platforms", Icons.Filled.SportsEsports),
     NavItem(Routes.ANDROID_GAMES, "Android Games", Icons.Filled.Apps),
@@ -264,6 +269,10 @@ fun AppRoot(container: AppContainer, glassDark: Boolean = true) {
                 composable(Routes.PC_CONSOLE) { entry ->
                     val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
                     com.nexus.gamehub.ui.pc.PCConsoleScreen(container, id) { nav.popBackStack() }
+                }
+                // Round 69: the dedicated Windows desktop — boots the PC itself.
+                composable(Routes.PC_DESKTOP) {
+                    com.nexus.gamehub.ui.pc.PCDesktopScreen(container) { nav.popBackStack() }
                 }
                 composable(Routes.REMOTE) {
                     RemoteScreen(container, openDrawer)
