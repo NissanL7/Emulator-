@@ -174,6 +174,16 @@ private data class StorageSnapshot(
     val files: List<Pair<String, Long>>,
 )
 
+/** Round 73: the guest cursor SHAPE (RichCursor rect) drawn locally by the app. */
+private class CursorImageData(
+    val argb: IntArray,
+    val w: Int,
+    val h: Int,
+    val hotX: Int,
+    val hotY: Int,
+    val img: Bitmap,
+)
+
 private val ChipShape = RoundedCornerShape(14.dp)
 private val PanelColor = Color(0xF20A0A14)
 
@@ -253,15 +263,6 @@ fun PCDesktopScreen(
     var cursorImage by remember { mutableStateOf<CursorImageData?>(null) }
     // Round 73: input self-test result line (Logs dialog).
     var selfTestText by remember { mutableStateOf("") }
-
-    class CursorImageData(
-        val argb: IntArray,
-        val w: Int,
-        val h: Int,
-        val hotX: Int,
-        val hotY: Int,
-        val img: android.graphics.Bitmap,
-    )
     // True while a finger is actively driving the pointer (drags send relative
     // moves from the model) — cursor-position reports are applied to the model
     // only OUTSIDE a drag, so async reports never fight the in-flight deltas.
