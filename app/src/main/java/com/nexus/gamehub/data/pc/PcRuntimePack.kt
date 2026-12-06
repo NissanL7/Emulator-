@@ -548,16 +548,19 @@ if [ -n "${'$'}3" ]; then
     fi
   done
   if [ "${'$'}NXDESKTOP" = 1 ]; then
-    # Round 66 WINDOWS DESKTOP MODE (user request: "full proper windows desktop like
+    # Round 66/68 WINDOWS DESKTOP MODE (user request: "full proper windows desktop like
     # Winlator"): the chain runs the Windows DESKTOP SHELL instead of the exe
     # directly — explorer /desktop keeps the desktop + file explorer open as long
     # as the session lives (the r61 stay-open logic keys on chain-alive), so a
-    # failing installer can no longer take the whole desktop down. /nexusrom (the
-    # roms dir, usually also reachable as Z:\nexusrom via wine's z: drive) opens in
-    # the explorer window — double-click the exe INSIDE Windows. The exe argv is
-    # intentionally NOT auto-launched: the user drives everything from the desktop.
-    echo "[nxprobe] desktop| WINDOWS DESKTOP MODE: chain = explorer /desktop=default,1024x576 /nexusrom (the exe arg is not auto-run — browse Z:\\nexusrom in the explorer window and double-click it, Winlator-style)"
-    "${'$'}3" "${'$'}1" explorer /desktop=default,1024x576 /nexusrom >/nexusrom/.nxchain.out 2>&1 &
+    # failing installer can no longer take the whole desktop down. r68: the
+    # explorer window opens the roms dir via its WINDOWS path (Z:\nexusrom — wine's
+    # z: drive maps to /), which wine's explorer resolves reliably; the Linux-style
+    # trailing arg did not visibly open (r67 device screenshots: desktop painted
+    # solid black = shell alive, but no window). First paint takes up to a minute
+    # under box64; the desktop is black until the taskbar draws.
+    echo "[nxprobe] desktop| WINDOWS DESKTOP MODE: chain = explorer /desktop=default,1024x576 Z:\\nexusrom (the exe arg is not auto-run — browse Z:\\nexusrom in the explorer window and double-click it, Winlator-style)"
+    echo "[nxprobe] desktop| confirm it is alive: the console chain log must show 'Detected running wine with \"explorer.exe\"' + explorer.exe module loads; the desktop paints black first, the taskbar + explorer window appear within ~1 min"
+    "${'$'}3" "${'$'}1" explorer /desktop=default,1024x576 "Z:\\nexusrom" >/nexusrom/.nxchain.out 2>&1 &
   else
     echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
     "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &

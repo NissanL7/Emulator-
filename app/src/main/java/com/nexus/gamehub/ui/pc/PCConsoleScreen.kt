@@ -626,7 +626,10 @@ fun PCConsoleScreen(
             }
             Text(
                 (if (bmp != null) "display ${bmp.width}x${bmp.height}" else vncStatus.ifEmpty { "connecting…" }) +
-                    " — tap = click",
+                    " — tap = click" +
+                    (if (displayAddress == "vncdesktop")
+                        " · Windows desktop: black at first — taskbar + explorer (Z:\\nexusrom) appear within ~1 min"
+                    else ""),
                 color = Color.White,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
