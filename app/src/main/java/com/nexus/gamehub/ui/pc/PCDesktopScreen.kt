@@ -263,6 +263,19 @@ fun PCDesktopScreen(
     var cursorImage by remember { mutableStateOf<CursorImageData?>(null) }
     // Round 73: input self-test result line (Logs dialog).
     var selfTestText by remember { mutableStateOf("") }
+    // Round 74: double-tap detection state (survives across gestures).
+    var lastTapUptime by remember { mutableStateOf(0L) }
+    var lastTapPos by remember { mutableStateOf<Offset?>(null) }
+    var lastFeedbackTrace by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // Round 74: INPUT EVENT TRACE — the last 24 input actions with timestamps
+    // (what we SENT vs what the server REPORTED back) — rendered in the Logs
+    // dialog; the next screenshot of it is the complete input story.
+    val inputTrace = remember { mutableStateListOf<String>() }
+    fun nxTrace(line: String) {
+        val ts = SimpleDateFormat("mm:ss.SSS", Locale.US).format(Date())
+        inputTrace.add("$ts $line")
+        while (inputTrace.size > 24) inputTrace.removeAt(0)
+    }
     // True while a finger is actively driving the pointer (drags send relative
     // moves from the model) — cursor-position reports are applied to the model
     // only OUTSIDE a drag, so async reports never fight the in-flight deltas.
@@ -320,13 +333,31 @@ fun PCDesktopScreen(
         val (gx, gy) = guestCursor()
         val mods = activeMods()
         mods.forEach { vncClient?.key(it, true) }
-        vncClient?.clickButtons(gx, gy, buttons)
+        vncClient?.clickButtons(gx, gy, buttons, TouchpadMouse.CLICK_HOLD_MS)
         mods.forEach { vncClient?.key(it, false) }
+        nxTrace(
+            "click " + when (buttons) {
+                NxDesktop.MASK_LEFT -> "left"
+                NxDesktop.MASK_RIGHT -> "right"
+                NxDesktop.MASK_MIDDLE -> "middle"
+                else -> "mask$buttons"
+            } + " @ $gx,$gy",
+        )
+    }
+
+    /** Round 74: a real DOUBLE CLICK — what opens icons inside the explorer. */
+    fun sendDoubleClick() {
+        val (gx, gy) = guestCursor()
+        vncClient?.clickButtons(gx, gy, NxDesktop.MASK_LEFT, TouchpadMouse.CLICK_HOLD_MS)
+        runCatching { Thread.sleep(TouchpadMouse.DOUBLE_CLICK_GAP_MS) }
+        vncClient?.clickButtons(gx, gy, NxDesktop.MASK_LEFT, TouchpadMouse.CLICK_HOLD_MS)
+        nxTrace("double-click @ $gx,$gy")
     }
 
     fun sendWheel(up: Boolean) {
         val (gx, gy) = guestCursor()
         vncClient?.scroll(gx, gy, up)
+        nxTrace("wheel " + (if (up) "up" else "down") + " @ $gx,$gy")
     }
 
     fun sendCad() {
@@ -338,28 +369,35 @@ fun PCDesktopScreen(
         vncClient?.key(PcVncKeysyms.DELETE, false)
         vncClient?.key(PcVncKeysyms.ALT_L, false)
         vncClient?.key(PcVncKeysyms.CONTROL_L, false)
+        nxTrace("Ctrl+Alt+Del sent")
     }
 
     fun sendText(t: String) {
         val mods = activeMods()
         mods.forEach { vncClient?.key(it, true) }
+        var sent = 0
         for (ch in t) {
             when {
                 ch == '\n' -> {
                     vncClient?.key(PcVncKeysyms.RETURN, true)
                     vncClient?.key(PcVncKeysyms.RETURN, false)
+                    sent++
                 }
                 ch == '\t' -> {
                     vncClient?.key(PcVncKeysyms.TAB, true)
                     vncClient?.key(PcVncKeysyms.TAB, false)
+                    sent++
                 }
                 ch.code in 0x20..0x7E -> {
                     vncClient?.key(ch.code, true)
                     vncClient?.key(ch.code, false)
+                    sent++
                 }
             }
         }
         mods.forEach { vncClient?.key(it, false) }
+        nxTrace("text: $sent keys sent")
+        Toast.makeText(context, "$sent characters sent to Windows", Toast.LENGTH_SHORT).show()
     }
 
     fun startDesktop() {
@@ -502,6 +540,13 @@ fun PCDesktopScreen(
                         if (!inputDragging.get()) {
                             touchpadMouse?.teleport(gx, gy)
                             cursorGuest = gx to gy
+                        }
+                        // Round 74: throttled trace of the SERVER-reported pointer
+                        // position — the "received" half of the input trace.
+                        val last = lastFeedbackTrace
+                        if (last == null || abs(gx - last.first) + abs(gy - last.second) > 24) {
+                            nxTrace("server reports pointer $gx,$gy")
+                            lastFeedbackTrace = gx to gy
                         }
                     },
                     onCursorImage = { argb, cw, ch, hx, hy ->
@@ -687,19 +732,20 @@ fun PCDesktopScreen(
                             vncClient?.pointer(vx1, vy1, false)
                         }
                     } else {
-                        // Winlator TOUCHPAD mode: drag moves the cursor, tap clicks at
-                        // the cursor, two-finger tap = right click, two-finger vertical
-                        // drag = scroll wheel.
+                        // Winlator TOUCHPAD mode (round 74 — the full gesture set):
+                        // one-finger drag = move · quick tap = click · DOUBLE TAP =
+                        // double-click (opens icons in explorer!) · long-press with
+                        // no movement = RIGHT click · long-press then move =
+                        // press-and-drag (file/text selection) · two-finger tap =
+                        // right click · two-finger drag = scroll wheel.
                         awaitEachGesture {
                             val b = vncBmp ?: return@awaitEachGesture
                             val tp = touchpadMouse
                                 ?: TouchpadMouse(b.width, b.height).also { touchpadMouse = it }
                             val down = awaitFirstDown()
-                            // Round 70: sync the touchpad cursor to the REAL guest
-                            // pointer at gesture start — taps always land where the
-                            // PC's visible arrow actually is (and if our events never
-                            // reach the guest, the dot snaps back to the arrow instead
-                            // of silently drifting away from it).
+                            // Sync the touchpad cursor to the REAL guest pointer at
+                            // gesture start — taps always land where the PC's visible
+                            // arrow actually is.
                             guestReal?.let { (rx, ry) ->
                                 if (tp.x != rx || tp.y != ry) {
                                     tp.teleport(rx, ry)
@@ -715,6 +761,11 @@ fun PCDesktopScreen(
                             var multi = false
                             var scrollAnchor = 0f
                             var scrollConsumed = 0f
+                            // round 74 long-press state:
+                            var held = false            // hold threshold crossed
+                            var heldMoved = 0f          // movement AFTER the threshold
+                            var pressSent = false       // press-and-drag button down
+                            // round 74 double-tap state (persists per gesture run):
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val pressed = ev.changes.filter { it.pressed }
@@ -749,12 +800,54 @@ fun PCDesktopScreen(
                                     val (gx, gy) = tp.moveBy(d.x, d.y, geomScale())
                                     prev = c.position
                                     cursorGuest = gx to gy
-                                    vncClient?.pointerButtons(gx, gy, 0)
+                                    if (pressSent) {
+                                        // press-and-drag: the button stays DOWN while moving
+                                        vncClient?.pointerButtons(gx, gy, NxDesktop.MASK_LEFT)
+                                    } else {
+                                        vncClient?.pointerButtons(gx, gy, 0)
+                                        if (!held && lastT - t0 >= TouchpadMouse.LONG_PRESS_MS) {
+                                            held = true
+                                            heldMoved = 0f
+                                            nxTrace("hold (long-press threshold)")
+                                        }
+                                        if (held) {
+                                            heldMoved += d.getDistance()
+                                            if (heldMoved > TouchpadMouse.DRAG_SLOP_PX_AFTER_HOLD) {
+                                                // Winlator: long-press then move = drag-select
+                                                pressSent = true
+                                                vncClient?.pointerButtons(gx, gy, NxDesktop.MASK_LEFT)
+                                                nxTrace("drag-press left @ $gx,$gy")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             val dt = lastT - t0
-                            if (moved <= TouchpadMouse.TAP_MAX_PX && dt <= TouchpadMouse.TAP_MAX_MS) {
-                                sendClick(if (multi) NxDesktop.MASK_RIGHT else NxDesktop.MASK_LEFT)
+                            if (pressSent) {
+                                vncClient?.pointerButtons(tp.x, tp.y, 0)
+                                nxTrace("drag-release")
+                            } else if (multi) {
+                                sendClick(NxDesktop.MASK_RIGHT)
+                            } else if (held) {
+                                // long-press WITHOUT movement = right click (Winlator)
+                                sendClick(NxDesktop.MASK_RIGHT)
+                                nxTrace("long-press right-click")
+                            } else if (moved <= TouchpadMouse.TAP_MAX_PX && dt <= TouchpadMouse.TAP_MAX_MS) {
+                                // tap: single or DOUBLE (double-click opens icons)
+                                val lp = lastTapPos
+                                val isDouble = lastTapUptime > 0 &&
+                                    lastT - lastTapUptime <= TouchpadMouse.DOUBLE_TAP_MS &&
+                                    lp != null &&
+                                    (lp - down.position).getDistance() <= TouchpadMouse.DOUBLE_TAP_SLOP_PX
+                                if (isDouble) {
+                                    sendDoubleClick()
+                                    lastTapUptime = 0
+                                    lastTapPos = null
+                                } else {
+                                    sendClick(NxDesktop.MASK_LEFT)
+                                    lastTapUptime = lastT
+                                    lastTapPos = down.position
+                                }
                             }
                         }
                     }
@@ -1268,9 +1361,12 @@ fun PCDesktopScreen(
                         Text(
                             "• Drag ONE finger — the cursor moves like on a laptop touchpad (not under your finger).\n" +
                                 "• Quick TAP — left click at the cursor.\n" +
+                                "• DOUBLE TAP — double-click (opens icons and exes in the explorer).\n" +
+                                "• LONG-PRESS without moving — right click.\n" +
+                                "• LONG-PRESS then move — press-and-drag (select files / text).\n" +
                                 "• Tap with TWO fingers — right click.\n" +
                                 "• Drag TWO fingers vertically — scroll wheel.\n" +
-                                "• The white dot always shows where the PC's pointer is; taps land there.",
+                                "• The drawn arrow is the PC's real pointer; taps land at its tip.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text("DIRECT MODE:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
@@ -1426,6 +1522,21 @@ fun PCDesktopScreen(
                         }) { Text("Run input self-test") }
                         if (selfTestText.isNotBlank()) {
                             Text(selfTestText, style = MaterialTheme.typography.bodySmall)
+                        }
+                        // Round 74: the INPUT EVENT TRACE — exactly what the app sent
+                        // and what the server reported, newest last.
+                        if (inputTrace.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "input event trace (last ${inputTrace.size}, newest last):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                inputTrace.joinToString("\n"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         if (chainLogTail.isNotEmpty()) {

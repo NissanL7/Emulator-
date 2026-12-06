@@ -155,9 +155,13 @@ class PcVncClient(
         }
     }
 
-    /** Round 69: full click of an arbitrary button-mask at guest coordinates. */
-    fun clickButtons(x: Int, y: Int, buttons: Int) {
+    /** Round 69: full click of an arbitrary button-mask at guest coordinates.
+     *  Round 74: the press is held for [holdMs] before the release — a zero-length
+     *  press can be dropped by X clients racing their event loops; 20 ms is
+     *  invisible to the user and visible to X. */
+    fun clickButtons(x: Int, y: Int, buttons: Int, holdMs: Long = 20L) {
         pointerButtons(x, y, buttons)
+        if (holdMs > 0) runCatching { Thread.sleep(holdMs) }
         pointerButtons(x, y, 0)
     }
 

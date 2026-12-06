@@ -9,7 +9,7 @@ import java.util.Locale
  * host-side helpers. NO Android imports — everything here runs in plain JVM tests.
  */
 object NxDesktop {
-    const val ROUND = 73
+    const val ROUND = 74
 
     // RFB PointerEvent button-mask bits (the spec's bits 0..4 — unit-tested byte framing
     // in NxDesktopTest): bit0=left, bit1=middle, bit2=right, bit3=wheel-up, bit4=wheel-down.
@@ -80,6 +80,26 @@ class TouchpadMouse(
 
         /** Two-finger drag: one wheel event per this many screen px of vertical travel. */
         const val SCROLL_STEP_PX = 48f
+
+        /** Round 74 (Winlator gesture set): a hold longer than this starts the
+         *  long-press gesture — right-click on release WITHOUT movement, or a
+         *  press-and-drag (text/file selection) once the finger moves. */
+        const val LONG_PRESS_MS = 480f
+
+        /** Movement (screen px) after the long-press threshold that turns the hold
+         *  into a press-and-drag. */
+        const val DRAG_SLOP_PX_AFTER_HOLD = 14f
+
+        /** Two taps inside this window (and this close) are a DOUBLE CLICK —
+         *  what opens icons in the Windows explorer. */
+        const val DOUBLE_TAP_MS = 320f
+        const val DOUBLE_TAP_SLOP_PX = 28f
+
+        /** How long a click's button press is held before the release (ms) — a
+         *  press with zero duration can be dropped by X clients racing their
+         *  event loops; 20 ms is invisible to the user and visible to X. */
+        const val CLICK_HOLD_MS = 20L
+        const val DOUBLE_CLICK_GAP_MS = 70L
     }
 
     var sensitivity: Float = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)

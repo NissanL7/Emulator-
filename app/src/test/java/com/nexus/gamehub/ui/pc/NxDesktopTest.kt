@@ -148,6 +148,16 @@ class NxDesktopTest {
         assertTrue(TouchpadMouse.TAP_MAX_MS in 150..350)
         assertTrue(TouchpadMouse.TAP_MAX_PX in 6f..20f)
         assertTrue(TouchpadMouse.SCROLL_STEP_PX in 24f..80f)
+        // round 74 gesture set
+        assertTrue(TouchpadMouse.LONG_PRESS_MS in 350f..700f)
+        assertTrue(TouchpadMouse.DRAG_SLOP_PX_AFTER_HOLD in 8f..30f)
+        assertTrue(TouchpadMouse.DOUBLE_TAP_MS in 220f..500f)
+        assertTrue(TouchpadMouse.DOUBLE_TAP_SLOP_PX in 16f..48f)
+        assertTrue(TouchpadMouse.CLICK_HOLD_MS in 10..60)
+        assertTrue(TouchpadMouse.DOUBLE_CLICK_GAP_MS in 40..120)
+        // the long-press must be distinctly longer than a tap so the two never collide
+        assertTrue(TouchpadMouse.LONG_PRESS_MS > TouchpadMouse.TAP_MAX_MS)
+        assertTrue(TouchpadMouse.DOUBLE_TAP_MS > TouchpadMouse.TAP_MAX_MS)
     }
 
     // ---- round 70: input-truth protocol (RAW + cursor-position encodings) ----
