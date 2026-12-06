@@ -348,6 +348,21 @@ fun PCConsoleScreen(
                             Icon(Icons.Filled.Computer, contentDescription = "Open in-app display")
                         }
                     }
+                    // ROUND-67 WINDOWS DESKTOP LAUNCH — a separate place to open the PC
+                    // desktop (like Winlator): one button that switches to vncdesktop
+                    // mode and (re)starts the session as the Windows desktop shell.
+                    // The exe argv is not auto-run in desktop mode; you browse
+                    // Z:\nexusrom and double-click from inside Windows.
+                    IconButton(onClick = {
+                        if (displayAddress != "vncdesktop") {
+                            PcSessionLauncher.setDisplayAddress(context, "vncdesktop")
+                            displayAddress = "vncdesktop"
+                        }
+                        val path = currentExePath ?: game?.filePath ?: return@IconButton
+                        launchNow(path)
+                    }) {
+                        Icon(Icons.Filled.Computer, contentDescription = "Open Windows desktop (persistent)")
+                    }
                     // DISPLAY picker (round 42): pick where GUI windows open.
                     IconButton(onClick = {
                         displayAddress = PcSessionLauncher.displayAddress(context) ?: ""

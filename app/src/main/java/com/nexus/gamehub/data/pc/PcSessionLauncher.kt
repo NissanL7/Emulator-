@@ -128,6 +128,20 @@ class PcSessionLauncher(private val context: Context) {
     }
 
     suspend fun start(exePath: String, onOutput: (String) -> Unit): StartResult = withContext(Dispatchers.IO) {
+        // ROUND-67 SINGLE-SESSION GUARD (device screenshot): a leftover session from
+        // a previous run keeps its Xvnc alive ("_XSERVTransMakeAllCOTSServerListeners:
+        // server already running" -> new Xvnc dies "Cannot establish any listening
+        // sockets"; the pre-launch cleanup had unlinked the socket file the OLD
+        // server was serving, so wine connected to nothing -> nodrv_CreateWindow
+        // rc=2). Stop the previous session and wait for its teardown BEFORE cleaning
+        // and spawning, so only one session (one Xvnc on :0) can ever own the display.
+        activeSession?.let { prev ->
+            onOutput("[nxprobe] session| previous session still alive — stopping it first (single-session guard)")
+            runCatching { prev.process.destroy() }
+            runCatching { prev.process.waitFor() }
+            activeSession = null
+        }
+        cleanStaleXvncFiles(onOutput)
         val plan = planFor(exePath)
         if (plan.command.isEmpty()) {
             return@withContext StartResult(null, plan.warnings.joinToString("\n").ifEmpty {
@@ -188,7 +202,7 @@ class PcSessionLauncher(private val context: Context) {
                 }
             }.apply { isDaemon = true }.start()
 
-            StartResult(Session(process, plan), null)
+            StartResult(Session(process, plan), null).also { activeSession = it.session }
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
             val first = plan.command.firstOrNull()?.let { java.io.File(it) }
@@ -215,6 +229,39 @@ class PcSessionLauncher(private val context: Context) {
 
     fun stop(session: Session) {
         runCatching { session.process.destroy() }
+        if (activeSession === session) activeSession = null
+        cleanStaleXvncFiles(null)
+    }
+
+    /** Round 67: the session this launcher currently owns (single-session policy). */
+    @Volatile
+    var activeSession: Session? = null
+        private set
+
+    /**
+     * Host-side removal of Xvnc's stale lock/socket files (files/pcruntime/winetmp —
+     * bound to guest /tmp). Same paths as the launch-plan cleanup; called before every
+     * spawn AND after stop so a dead session never blocks the next one from binding :0.
+     */
+    private fun cleanStaleXvncFiles(onOutput: ((String) -> Unit)?) {
+        runCatching {
+            // same host dir the launch plan binds to guest /tmp:
+            // prootTmpDir = files/pcruntime/proottmp -> winetmp = files/pcruntime/winetmp
+            val winetmp = File(installer.prootTmpDir.parentFile, "winetmp")
+            File(winetmp, ".X11-unix").apply { mkdirs() }.listFiles()?.forEach { f ->
+                if (f.name.startsWith("X")) {
+                    f.delete()
+                    onOutput?.invoke("[nxprobe] session| removed stale display socket ${f.name}")
+                }
+            }
+            winetmp.listFiles()?.forEach { f ->
+                val n = f.name
+                if (n.endsWith("-lock") && (n.startsWith(".X") || n.startsWith(".tX"))) {
+                    f.delete()
+                    onOutput?.invoke("[nxprobe] session| removed stale lock $n")
+                }
+            }
+        }
     }
 
     fun waitFor(session: Session): Int = runCatching { session.process.waitFor() }.getOrDefault(-1)

@@ -733,7 +733,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 66"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 67"))
         // Round 66 WINDOWS DESKTOP MODE: NXDESKTOP=1 makes the chain run the desktop
         // shell (explorer /desktop) instead of the exe — a persistent desktop the
         // user drives from inside Windows (browse Z:\nexusrom, double-click), so a
