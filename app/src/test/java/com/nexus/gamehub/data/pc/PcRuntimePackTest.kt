@@ -603,12 +603,16 @@ class PcRuntimePackTest {
         var rx = -1; var ry = -1; var rw = -1; var rh = -1
         val rects = mutableListOf<IntArray>()
         assertEquals(0, inS.readUnsignedByte()) // message type: FramebufferUpdate (read by the client loop)
-        PcVncClient.readFrameUpdate(inS) { x, y, fw, fh, px -> rx = x; ry = y; rw = fw; rh = fh; rects.add(px) }
+        PcVncClient.readFrameUpdate(
+            inS,
+            onRect = { x, y, fw, fh, px -> rx = x; ry = y; rw = fw; rh = fh; rects.add(px) },
+        )
         assertEquals(1, rx); assertEquals(2, ry); assertEquals(2, rw); assertEquals(1, rh)
         // LE B,G,R,X -> ARGB: (0x10,0x20,0x30) -> 0xFF302010 (hex compare: Int literals overflow)
         assertEquals("FF302010", "%08X".format(rects[0][0])); assertEquals("FF605040", "%08X".format(rects[0][1]))
-        // client bytes: version(12) + None(1) + ClientInit(1) + pixfmt(20) + encodings(8) + full req(10) = 52
-        assertEquals(52, outB.size())
+        // client bytes: version(12) + None(1) + ClientInit(1) + pixfmt(20) + encodings(12:
+        // hdr+count+RAW+cursorpos, round 70) + full req(10) = 56
+        assertEquals(56, outB.size())
         assertEquals(1, outB.toByteArray()[12].toInt())
     }
 
