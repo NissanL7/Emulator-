@@ -98,6 +98,17 @@ class PcVncClient(
         }
     }
 
+    /** Round 64: guest keyboard — RFB KeyEvent (X keysym), press or release. */
+    fun key(keysym: Int, pressed: Boolean) {
+        synchronized(writeLock) {
+            val o = out ?: return
+            runCatching {
+                o.write(keyEventBytes(keysym, pressed))
+                o.flush()
+            }
+        }
+    }
+
     private fun sendPointer(x: Int, y: Int, pressed: Boolean) = pointer(x, y, pressed)
 
     companion object {
