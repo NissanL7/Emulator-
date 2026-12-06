@@ -694,7 +694,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 61"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 62"))
         // r60 device screenshot: Xvnc survived, the exe ran the full cap and the
         // app's VNC screen CONNECTED — but the probe cap expired, the probe exited
         // rc=0 and proot --kill-on-exit destroyed the working session mid-

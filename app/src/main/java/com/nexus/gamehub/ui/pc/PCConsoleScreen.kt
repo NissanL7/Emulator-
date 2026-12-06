@@ -63,8 +63,10 @@ import com.nexus.gamehub.data.pc.PcSessionLauncher
 import com.nexus.gamehub.data.pc.PcVncClient
 import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -226,8 +228,16 @@ fun PCConsoleScreen(
             }
             if (result.session != null) {
                 session = result.session
-                val code = container.pcSessionLauncher.waitFor(result.session)
-                exitCode = code
+                // ROUND-62 (device screenshot "stuck on starting"): waitFor BLOCKS its
+                // caller — on the Main/UI thread here, so the moment a session went
+                // live the WHOLE screen froze (subtitle stuck on the pre-session
+                // "starting…", console not streaming, Computer icon untappable) until
+                // the process exited. With r61's stay-open display sessions that froze
+                // the UI for the entire run. Wait OFF the main thread: the console
+                // streams live, the Xvnc status/icon/log-mirror react, Stop/Back work.
+                exitCode = withContext(Dispatchers.IO) {
+                    container.pcSessionLauncher.waitFor(result.session)
+                }
             } else {
                 errorText = result.error
             }
@@ -251,6 +261,10 @@ fun PCConsoleScreen(
                         Text(
                             when {
                                 exitCode != null -> "runtime exited (code $exitCode)"
+                                session != null && displayAddress == "vnc" && xvncSocketUp ->
+                                    "running — display READY (Computer icon, top bar)"
+                                session != null && displayAddress == "vnc" ->
+                                    "running — display starting… (${xvncWaitSec}s)"
                                 session != null -> "running (experimental runtime)"
                                 errorText != null -> "could not start"
                                 else -> "starting…"
