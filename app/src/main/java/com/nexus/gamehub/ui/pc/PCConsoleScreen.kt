@@ -68,6 +68,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.RandomAccessFile
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
@@ -77,6 +78,23 @@ import kotlin.math.min
  * Live console for an experimental PC-runtime session. Shows the real argv, the environment
  * handed to the runtime, and the real process output — no fake progress bars.
  */
+
+/** Bounded tail of a possibly-huge guest log: reads only the last 16 KB (box64 LOG floods). */
+private fun tailLines(f: File, max: Int): List<String> {
+    if (!f.isFile) return emptyList()
+    val len = f.length()
+    if (len == 0L) return emptyList()
+    val start = (len - 16_000).coerceAtLeast(0)
+    return RandomAccessFile(f, "r").use { raf ->
+        raf.seek(start)
+        val buf = ByteArray((len - start).toInt())
+        raf.readFully(buf)
+        String(buf, Charsets.UTF_8).split('\n')
+            .map { it.trimEnd('\r') }
+            .filter { it.isNotBlank() }
+            .takeLast(max)
+    }
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PCConsoleScreen(
@@ -135,6 +153,7 @@ fun PCConsoleScreen(
     // death reason stays visible).
     var currentExePath by remember { mutableStateOf<String?>(null) }
     var xvncLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
+    var chainLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
     var xvncDiagExists by remember { mutableStateOf(false) }
     LaunchedEffect(session != null) {
         while (session != null) {
@@ -145,6 +164,13 @@ fun PCConsoleScreen(
                 xvncLogTail = if (log.isFile) runCatching {
                     log.useLines { ls -> ls.toList().takeLast(10) }
                 }.getOrDefault(emptyList()) else emptyList()
+                // Round 64: ALSO mirror the chain log (.nxchain.out — the wine/exe
+                // output the probe captures). The guest app's OWN errors (installer
+                // failures, missing DLLs, blank-window causes) appear here LIVE —
+                // bounded tail read, the file can grow huge under box64 LOG.
+                chainLogTail = runCatching {
+                    tailLines(File(dir, ".nxchain.out"), 14)
+                }.getOrDefault(emptyList())
             }
             delay(1000)
         }
@@ -388,6 +414,21 @@ fun PCConsoleScreen(
                     )
                 }
             }
+            if (session != null && chainLogTail.isNotEmpty()) {
+                item {
+                    Text(
+                        "chain log (app-read from roms/pc/.nxchain.out — the exe's own output):",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        chainLogTail.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (session != null && xvncDiagExists) {
                 item {
                     Text(
@@ -502,6 +543,39 @@ fun PCConsoleScreen(
                                 }
                             },
                     )
+                }
+            }
+            // Round 64: guest keyboard bar — installer dialogs have default buttons
+            // and menus; real keyboard input beyond the mouse (RFB KeyEvent, tap =
+            // press+release). Guest apps drawing their own on-screen pads (Limbo's
+            // SDL controls) remain the direct-tap path.
+            if (bmp != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val keys = listOf(
+                        "⏎" to PcVncClient.Keysyms.RETURN,
+                        "Esc" to PcVncClient.Keysyms.ESCAPE,
+                        "Tab" to PcVncClient.Keysyms.TAB,
+                        "←" to PcVncClient.Keysyms.LEFT,
+                        "↑" to PcVncClient.Keysyms.UP,
+                        "↓" to PcVncClient.Keysyms.DOWN,
+                        "→" to PcVncClient.Keysyms.RIGHT,
+                    )
+                    keys.forEach { (label, sym) ->
+                        TextButton(
+                            onClick = {
+                                vncClient?.key(sym, true)
+                                vncClient?.key(sym, false)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
             Text(

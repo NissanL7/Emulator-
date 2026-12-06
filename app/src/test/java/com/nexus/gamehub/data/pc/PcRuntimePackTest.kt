@@ -632,6 +632,16 @@ class PcRuntimePackTest {
         // 100,200 splits across the U16 x/y hi-lo bytes correctly:
         assertEquals(100, ((released[2].toInt() and 0xFF) shl 8) or (released[3].toInt() and 0xFF))
         assertEquals(200, ((released[4].toInt() and 0xFF) shl 8) or (released[5].toInt() and 0xFF))
+        // Round 64: KeyEvent framing (type 4, down-flag, BE keysym) for the key bar.
+        val kd = PcVncClient.keyEventBytes(PcVncClient.Keysyms.RETURN, true)
+        assertEquals(8, kd.size)
+        assertEquals(4, kd[0].toInt())
+        assertEquals(1, kd[1].toInt())
+        assertEquals(0xFF, kd[4].toInt() and 0xFF)
+        assertEquals(0x0D, kd[7].toInt() and 0xFF)
+        val ku = PcVncClient.keyEventBytes(PcVncClient.Keysyms.ESCAPE, false)
+        assertEquals(0, ku[1].toInt())
+        assertEquals(0x1B, ku[7].toInt() and 0xFF)
     }
 
     @Test
@@ -716,7 +726,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 63"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 64"))
         // r60 device screenshot: Xvnc survived, the exe ran the full cap and the
         // app's VNC screen CONNECTED — but the probe cap expired, the probe exited
         // rc=0 and proot --kill-on-exit destroyed the working session mid-

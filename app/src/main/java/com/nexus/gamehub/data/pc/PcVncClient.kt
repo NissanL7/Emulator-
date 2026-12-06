@@ -161,6 +161,30 @@ class PcVncClient(
             (if (pressed) 1 else 0).toByte(),
         )
 
+        /** Round 64: RFB KeyEvent — type 4, down-flag, 2 pad bytes, big-endian keysym. */
+        fun keyEventBytes(keysym: Int, pressed: Boolean): ByteArray = byteArrayOf(
+            4,
+            (if (pressed) 1 else 0).toByte(),
+            0, 0,
+            ((keysym shr 24) and 0xFF).toByte(),
+            ((keysym shr 16) and 0xFF).toByte(),
+            ((keysym shr 8) and 0xFF).toByte(),
+            (keysym and 0xFF).toByte(),
+        )
+
+        /** X keysyms used by the overlay's key bar. */
+        object Keysyms {
+            const val BACKSPACE = 0xFF08
+            const val TAB = 0xFF09
+            const val RETURN = 0xFF0D
+            const val ESCAPE = 0xFF1B
+            const val LEFT = 0xFF51
+            const val UP = 0xFF52
+            const val RIGHT = 0xFF53
+            const val DOWN = 0xFF54
+            const val SPACE = 0x0020
+        }
+
         /** One RAW pixel in our forced little-endian B,G,R,X byte order → ARGB int. */
         fun decodeRawPixel(buf: ByteArray, i: Int): Int =
             (0xFF shl 24) or
