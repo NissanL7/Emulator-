@@ -96,6 +96,11 @@ class PcSessionLauncher(private val context: Context) {
             extraEnv = when (displayAddress(context)) {
                 null -> emptyMap()
                 "vnc" -> mapOf("DISPLAY" to ":0", "NXVNC" to "1")
+                // Round 66: Windows DESKTOP mode — same in-app Xvnc display, plus the
+                // probe's NXDESKTOP switch: the chain runs the desktop shell
+                // (explorer /desktop) instead of the exe directly, so the desktop
+                // persists and exes are started from inside Windows.
+                "vncdesktop" -> mapOf("DISPLAY" to ":0", "NXVNC" to "1", "NXDESKTOP" to "1")
                 else -> mapOf("DISPLAY" to displayAddress(context)!!)
             },
         )

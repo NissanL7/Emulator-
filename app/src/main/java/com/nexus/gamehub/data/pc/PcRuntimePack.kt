@@ -129,7 +129,9 @@ object PcRuntimePack {
     fun normalizeDisplayPref(raw: String?): String? {
         if (raw == null) return null
         val t = raw.trim()
-        if (t.isEmpty() || t == "vnc" || t.contains(':')) return t
+        // "vncdesktop" (round 66) = in-app display + WINDOWS DESKTOP MODE — a real
+        // pref value, never rewrite it to "vnc".
+        if (t.isEmpty() || t == "vnc" || t == "vncdesktop" || t.contains(':')) return t
         return "vnc"
     }
 
@@ -290,7 +292,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 65 (visible mouse cursor in the display + chain-log mirror + guest key bar; if this line is absent the installed APK predates round 65)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 66 (WINDOWS DESKTOP MODE: persistent desktop + explorer, run exes from Z:\\nexusrom; if this line is absent the installed APK predates round 66)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -545,8 +547,21 @@ if [ -n "${'$'}3" ]; then
       echo "[nxprobe] wow64| pack x86_64-windows/${'$'}FN MISSING - re-import NexusPCRuntimePack.zip"
     fi
   done
-  echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
-  "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &
+  if [ "${'$'}NXDESKTOP" = 1 ]; then
+    # Round 66 WINDOWS DESKTOP MODE (user request: "full proper windows desktop like
+    # Winlator"): the chain runs the Windows DESKTOP SHELL instead of the exe
+    # directly — explorer /desktop keeps the desktop + file explorer open as long
+    # as the session lives (the r61 stay-open logic keys on chain-alive), so a
+    # failing installer can no longer take the whole desktop down. /nexusrom (the
+    # roms dir, usually also reachable as Z:\nexusrom via wine's z: drive) opens in
+    # the explorer window — double-click the exe INSIDE Windows. The exe argv is
+    # intentionally NOT auto-launched: the user drives everything from the desktop.
+    echo "[nxprobe] desktop| WINDOWS DESKTOP MODE: chain = explorer /desktop=default,1024x576 /nexusrom (the exe arg is not auto-run — browse Z:\\nexusrom in the explorer window and double-click it, Winlator-style)"
+    "${'$'}3" "${'$'}1" explorer /desktop=default,1024x576 /nexusrom >/nexusrom/.nxchain.out 2>&1 &
+  else
+    echo "[nxprobe] running (background): ${'$'}3 ${'$'}1 ${'$'}2"
+    "${'$'}3" "${'$'}1" "${'$'}2" >/nexusrom/.nxchain.out 2>&1 &
+  fi
   CHPID=${'$'}!
   echo "[nxprobe] live chain output follows as [nxprobe] chain| lines (builtin 2s ticks, cap ${'$'}((CAP*2))s):"
   # liveness via the jobs builtin — kill -0 lies for zombies (bash may not have

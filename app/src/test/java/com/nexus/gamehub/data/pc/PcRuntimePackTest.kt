@@ -705,6 +705,10 @@ class PcRuntimePackTest {
         assertEquals("vnc", PcRuntimePack.normalizeDisplayPref("5900"))
         assertEquals("vnc", PcRuntimePack.normalizeDisplayPref(" 5900 "))
         assertEquals("vnc", PcRuntimePack.normalizeDisplayPref("vnc"))
+        // Round 66: "vncdesktop" = in-app display + WINDOWS DESKTOP MODE — a real
+        // pref value the normalizer must pass through untouched.
+        assertEquals("vncdesktop", PcRuntimePack.normalizeDisplayPref("vncdesktop"))
+        assertEquals("vncdesktop", PcRuntimePack.normalizeDisplayPref(" vncdesktop "))
         assertEquals(":0", PcRuntimePack.normalizeDisplayPref(":0"))
         assertEquals("127.0.0.1:0", PcRuntimePack.normalizeDisplayPref("127.0.0.1:0"))
         assertNull(PcRuntimePack.normalizeDisplayPref(null))
@@ -729,7 +733,13 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 65"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 66"))
+        // Round 66 WINDOWS DESKTOP MODE: NXDESKTOP=1 makes the chain run the desktop
+        // shell (explorer /desktop) instead of the exe — a persistent desktop the
+        // user drives from inside Windows (browse Z:\nexusrom, double-click), so a
+        // failing installer can no longer take the desktop down.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("WINDOWS DESKTOP MODE"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("explorer /desktop=default,1024x576 /nexusrom"))
         // r60 device screenshot: Xvnc survived, the exe ran the full cap and the
         // app's VNC screen CONNECTED — but the probe cap expired, the probe exited
         // rc=0 and proot --kill-on-exit destroyed the working session mid-

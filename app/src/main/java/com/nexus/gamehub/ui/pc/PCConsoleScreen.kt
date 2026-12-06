@@ -119,6 +119,10 @@ fun PCConsoleScreen(
     val context = LocalContext.current
     var showDisplayPicker by remember { mutableStateOf(false) }
     var displayAddress by remember { mutableStateOf(PcSessionLauncher.displayAddress(context) ?: "") }
+    // Round 66: both in-app display modes share the whole Xvnc UI path (status line,
+    // Computer icon, log mirrors); "vncdesktop" additionally switches the probe to
+    // WINDOWS DESKTOP MODE (chain = explorer /desktop, exes run from inside Windows).
+    val isVncDisplay = displayAddress == "vnc" || displayAddress == "vncdesktop"
     var showDisplayOverlay by remember { mutableStateOf(false) }
     var vncClient by remember { mutableStateOf<PcVncClient?>(null) }
     var vncBmp by remember { mutableStateOf<Bitmap?>(null) }
@@ -131,7 +135,7 @@ fun PCConsoleScreen(
     var xvncSocketUp by remember { mutableStateOf(false) }
     var xvncWaitSec by remember { mutableStateOf(0) }
     LaunchedEffect(displayAddress, session != null, exitCode == null) {
-        val live = displayAddress == "vnc" && session != null && exitCode == null
+        val live = isVncDisplay && session != null && exitCode == null
         if (!live) {
             xvncSocketUp = false
             xvncWaitSec = 0
@@ -195,6 +199,7 @@ fun PCConsoleScreen(
                     )
                     listOf(
                         "vnc" to "In-app display (built-in screen)",
+                        "vncdesktop" to "Windows desktop (in-app) — persistent desktop + explorer; run exes from Z:\\nexusrom",
                         "" to "Headless (no display)",
                         "127.0.0.1:0" to "XServer XSDL app — 127.0.0.1:0 (optional fallback)",
                     ).forEach { (value, label) ->
@@ -298,9 +303,9 @@ fun PCConsoleScreen(
                         Text(
                             when {
                                 exitCode != null -> "runtime exited (code $exitCode)"
-                                session != null && displayAddress == "vnc" && xvncSocketUp ->
+                                session != null && isVncDisplay && xvncSocketUp ->
                                     "running — display READY (Computer icon, top bar)"
-                                session != null && displayAddress == "vnc" ->
+                                session != null && isVncDisplay ->
                                     "running — display starting… (${xvncWaitSec}s)"
                                 session != null -> "running (experimental runtime)"
                                 errorText != null -> "could not start"
@@ -321,7 +326,7 @@ fun PCConsoleScreen(
                     // IN-APP display (round 44 + r56 gate): opens the built-in VNC
                     // screen only once Xvnc's socket actually exists (host-side poll)
                     // — before that the console shows the "Xvnc: starting…" status.
-                    if (displayAddress == "vnc" && session != null && exitCode == null && xvncSocketUp) {
+                    if (isVncDisplay && session != null && exitCode == null && xvncSocketUp) {
                         IconButton(onClick = {
                             if (vncClient == null) {
                                 val c = PcVncClient(
@@ -386,7 +391,7 @@ fun PCConsoleScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Round 56: live Xvnc status line — independent of the probe console.
-            if (displayAddress == "vnc" && session != null && exitCode == null) {
+            if (isVncDisplay && session != null && exitCode == null) {
                 item {
                     Text(
                         if (xvncSocketUp)
@@ -408,7 +413,7 @@ fun PCConsoleScreen(
                 item {
                     Text(
                         "Xvnc log (app-read from roms/pc/.xvnc.log" +
-                            (if (!xvncSocketUp && displayAddress == "vnc") " — server NOT ready" else "") + "):",
+                            (if (!xvncSocketUp && isVncDisplay) " — server NOT ready" else "") + "):",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (xvncSocketUp || displayAddress != "vnc") MaterialTheme.colorScheme.onSurfaceVariant
                                 else NexusColors.Red,
