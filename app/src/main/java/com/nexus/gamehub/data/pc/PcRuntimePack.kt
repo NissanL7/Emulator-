@@ -290,7 +290,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 60 (xkbcomp shim magic-byte FIX + app-side Xvnc log mirror + verdict in nx-diag.txt; if this line is absent the installed APK predates round 60)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 61 (display sessions STAY OPEN past the probe cap + xkbcomp shim + app-side Xvnc log mirror; if this line is absent the installed APK predates round 61)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -586,8 +586,47 @@ if [ -n "${'$'}3" ]; then
       case "${'$'}JL" in *" ${'$'}CHPID "*Running*) RUNNING=1;; esac
     done < /nexusrom/.nxjobs
     if [ "${'$'}RUNNING" = 1 ]; then
-      echo "[nxprobe] CHAIN-STILL-RUNNING after ${'$'}((CAP*2))s — treat as LAUNCH SUCCESS (the app keeps running; with DISPLAY set, open the X server app to see its window; closing the session stops it)"
-      RC=0
+      if [ "${'$'}NXVNC" = 1 ]; then
+        # Round 61 (device screenshot): the r60 run PROVED the whole display path —
+        # Xvnc survived (no xkbcomp fatal), the exe ran the FULL 10-min cap, the
+        # app's VNC screen CONNECTED ("Connections: accepted: 127.0.0.1::43082") —
+        # but the cap expired while the exe was still running, the probe exited
+        # rc=0, and proot --kill-on-exit tore down the WORKING session mid-
+        # connection ("Clean disconnection", "Framebuffer updates: 0"). A GUI
+        # session must stay alive as long as the user keeps the screen open:
+        # keep live-streaming with minute ticks under a 48-min extended cap and
+        # only report CHAIN-EXIT when the exe itself exits.
+        echo "[nxprobe] CHAIN-STILL-RUNNING after ${'$'}((CAP*2))s — LAUNCH SUCCESS. Round 61: the session STAYS OPEN for the in-app display — the exe keeps running; open it via the Computer icon (top bar). Press Stop / go Back to end the session."
+        RC=0
+        CAPWAIT=1440
+        SECONDS=0
+        TICKS2=0
+        ALIVE=1
+        while :; do
+          if [ "${'$'}FD3" = 1 ]; then
+            while IFS= read -r L <&3 || [ -n "${'$'}L" ]; do [ -n "${'$'}L" ] && echo "[nxprobe] chain| ${'$'}L"; done
+          fi
+          RUNNING=0
+          jobs -l >/nexusrom/.nxjobs 2>&1
+          while IFS= read -r JL; do
+            case "${'$'}JL" in *" ${'$'}CHPID "*Running*) RUNNING=1;; esac
+          done < /nexusrom/.nxjobs
+          if [ "${'$'}RUNNING" = 0 ]; then ALIVE=0; break; fi
+          TICKS2=${'$'}((TICKS2+1))
+          if [ ${'$'}((TICKS2 % 30)) = 0 ]; then echo "[nxprobe] tick=${'$'}((TICKS2/30))min chain-alive pid=${'$'}CHPID — display session stays open (extended cap ${'$'}((CAPWAIT*2/60)) min)"; fi
+          [ "${'$'}TICKS2" -ge "${'$'}CAPWAIT" ] && break
+          S0=${'$'}SECONDS
+          while [ ${'$'}((SECONDS-S0)) -lt 2 ]; do :; done
+        done
+        if [ "${'$'}ALIVE" = 0 ]; then
+          [ "${'$'}FD3" = 1 ] && while IFS= read -r L <&3 || [ -n "${'$'}L" ]; do [ -n "${'$'}L" ] && echo "[nxprobe] chain| ${'$'}L"; done
+          wait "${'$'}CHPID"; RC=${'$'}?
+          echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (the exe itself exited — display session complete)"
+        fi
+      else
+        echo "[nxprobe] CHAIN-STILL-RUNNING after ${'$'}((CAP*2))s — treat as LAUNCH SUCCESS (the app keeps running; with DISPLAY set, open the X server app to see its window; closing the session stops it)"
+        RC=0
+      fi
     else
       wait "${'$'}CHPID"; RC=${'$'}?
       echo "[nxprobe] CHAIN-EXIT rc=${'$'}RC (126/127=exec-level, 1/133=guest exit code, 139=segv, 143=killed)"

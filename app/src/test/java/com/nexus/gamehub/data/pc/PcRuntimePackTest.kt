@@ -694,7 +694,14 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 60"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 61"))
+        // r60 device screenshot: Xvnc survived, the exe ran the full cap and the
+        // app's VNC screen CONNECTED — but the probe cap expired, the probe exited
+        // rc=0 and proot --kill-on-exit destroyed the working session mid-
+        // connection. Display sessions must stay open; headless keeps the cap.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("the session STAYS OPEN for the in-app display"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("display session stays open"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("the exe itself exited — display session complete"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 90"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc starting..."))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("wineboot --init >/nexusrom/.nxboot.out 2>&1 &"))
