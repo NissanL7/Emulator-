@@ -694,7 +694,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 58"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 59"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-lt 90"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Xvnc starting..."))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("wineboot --init >/nexusrom/.nxboot.out 2>&1 &"))
@@ -707,6 +707,11 @@ class PcRuntimePackTest {
         // r57 paste: the diag blocks used cat — a bionic external that cannot exec
         // under this proot — so both printed "(none)" while the log existed.
         assertFalse(PcRuntimePack.PROBE_SCRIPT.contains("cat /nexusrom"))
+        // r58 paste: lost head AND tail — the verdict itself must persist to
+        // nx-diag.txt and the post-chain block must carry the chain rc + shim state.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("FINAL VERDICT: rc="))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("chain result:"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("xkbcomp shim:"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("nx-diag.txt"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("post-chain"))
     }

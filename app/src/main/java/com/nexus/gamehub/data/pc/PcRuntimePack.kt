@@ -290,7 +290,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 58 (xkbcomp box64-shim + serialized wineboot + nx-diag append; if this line is absent the installed APK predates round 58)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 59 (app-side Xvnc log mirror + verdict persisted to nx-diag.txt; if this line is absent the installed APK predates round 59)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -663,8 +663,10 @@ if [ -n "${'$'}3" ]; then
     case "${'$'}JL" in *Running*Xvnc*|*Xvnc*Running*) XVNCJOBS=still-running;; esac
   done </nexusrom/.nxjobs
   {
-    echo "=== NexusGameHub display diagnostics (round 57, post-chain) ==="
+    echo "=== NexusGameHub display diagnostics (round 59, post-chain) ==="
     echo "DISPLAY=${'$'}DISPLAY NXVNC=${'$'}NXVNC"
+    echo "chain result: ${'$'}RC (CHAIN-EXIT / CHAIN-STILL-RUNNING in the stream above)"
+    echo "xkbcomp shim: $([ -e /usr/bin/xkbcomp.bin ] && echo ACTIVE || echo not-applied) - Xvnc spawns xkbcomp directly; without the bash->box64 wrapper it dies 'Failed to activate virtual core keyboard'"
     echo "DURING-RUN: ${'$'}XVNCSTATE; VNC port 5900: $([ "${'$'}XVNCPORTRC" = 0 ] && echo OPEN || echo closed-or-unchecked)"
     echo "AT DIAG TIME: socket $([ -S /tmp/.X11-unix/X0 ] && echo PRESENT || echo MISSING); Xvnc job ${'$'}XVNCJOBS; .xvnc.log $([ -e /nexusrom/.xvnc.log ] && echo exists || echo ABSENT)"
     echo "boot step: ${'$'}BOOTRC"
@@ -678,6 +680,10 @@ if [ -n "${'$'}3" ]; then
   echo "[nxprobe] diag| persisted display diagnostics follow:"
   dump /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] ===== FINAL VERDICT: rc=${'$'}RC (126/127=exec-level, 1/133=guest exit, 139=segv, 143=killed; no rc here = still running) ====="
+  # Round 59: the verdict itself goes into nx-diag.txt — the r58 paste lost BOTH
+  # the head (display section) and the tail (diag + verdict), so the ONE complete
+  # artifact is this file; the app also mirrors the Xvnc log host-side from it.
+  echo "[nxprobe] ===== FINAL VERDICT: rc=${'$'}RC (126/127=exec-level, 1/133=guest exit, 139=segv, 143=killed; no rc here = still running) =====" >> /nexusrom/nx-diag.txt 2>/dev/null
   echo "[nxprobe] ===== END OF PROBE — nothing below this line ====="
   rm -f /nexusrom/.nxchain.out
   exit ${'$'}RC

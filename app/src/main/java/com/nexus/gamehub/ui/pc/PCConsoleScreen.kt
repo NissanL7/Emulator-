@@ -65,6 +65,7 @@ import com.nexus.gamehub.di.AppContainer
 import com.nexus.gamehub.ui.theme.NexusColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Live console for an experimental PC-runtime session. Shows the real argv, the environment
@@ -115,6 +116,31 @@ fun PCConsoleScreen(
             if (xvncSocketUp) break
             delay(1000)
             xvncWaitSec++
+        }
+    }
+    // Round 59 (device paste): the console paste lost BOTH the display section
+    // (probe-build marker, xkbcomp shim state, socket verdict) AND the tail
+    // (nx-diag re-stream + FINAL VERDICT) — Xvnc's fate, the one thing that
+    // matters, was unobservable AGAIN. But the app reads the truth directly:
+    // /nexusrom IS the app's roms/pc folder, so .xvnc.log and nx-diag.txt are
+    // plain host files. Poll them every second and render the Xvnc log tail in
+    // the console — independent of any guest output, paste truncation, or probe
+    // vintage. Runs while a session exists (also after the runtime exits, so the
+    // death reason stays visible).
+    var currentExePath by remember { mutableStateOf<String?>(null) }
+    var xvncLogTail by remember { mutableStateOf<List<String>>(emptyList()) }
+    var xvncDiagExists by remember { mutableStateOf(false) }
+    LaunchedEffect(session != null) {
+        while (session != null) {
+            val dir = currentExePath?.let { File(it).parent }
+            if (dir != null) {
+                xvncDiagExists = File(dir, "nx-diag.txt").exists()
+                val log = File(dir, ".xvnc.log")
+                xvncLogTail = if (log.isFile) runCatching {
+                    log.useLines { ls -> ls.toList().takeLast(10) }
+                }.getOrDefault(emptyList()) else emptyList()
+            }
+            delay(1000)
         }
     }
     if (showDisplayPicker) {
@@ -179,6 +205,7 @@ fun PCConsoleScreen(
     }
 
     fun launchNow(exePath: String) {
+        currentExePath = exePath
         consoleLines.clear()
         started = true
         scope.launch {
@@ -318,6 +345,37 @@ fun PCConsoleScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (xvncSocketUp) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            // Round 59: the Xvnc log, read by the APP from roms/pc/.xvnc.log (host
+            // file — /nexusrom binds there). Survives every paste truncation: the
+            // last 10 lines tell exactly why Xvnc started or died (lock error,
+            // xkbcomp keymap fatal, port conflict…). Rendered while the socket is
+            // down OR Xvnc logged anything — even after the runtime exited.
+            if (session != null && xvncLogTail.isNotEmpty()) {
+                item {
+                    Text(
+                        "Xvnc log (app-read from roms/pc/.xvnc.log" +
+                            (if (!xvncSocketUp && displayAddress == "vnc") " — server NOT ready" else "") + "):",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (xvncSocketUp || displayAddress != "vnc") MaterialTheme.colorScheme.onSurfaceVariant
+                                else NexusColors.Red,
+                    )
+                    Text(
+                        xvncLogTail.joinToString("\n"),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (session != null && xvncDiagExists) {
+                item {
+                    Text(
+                        "nx-diag.txt present — full display diagnostics at roms/pc/nx-diag.txt (boot log, wow64 state, Xvnc log, chain rc + verdict). Share that file if the console paste is truncated.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
