@@ -173,8 +173,12 @@ class NxDesktopTest {
         }
         var cursor: Pair<Int, Int>? = null
         var rect: Pair<Int, IntArray>? = null
+        val inS = java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray()))
+        // The client loop reads the message-type byte BEFORE readFrameUpdate (which
+        // then skips exactly one padding byte) — mirror that here.
+        assertEquals(0, inS.readUnsignedByte())
         PcVncClient.readFrameUpdate(
-            java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray())),
+            inS,
             { _, _, _, _, px -> rect = 1 to px },
             { x, y -> cursor = x to y },
         )
@@ -193,8 +197,10 @@ class NxDesktopTest {
             d.writeInt(16) // HEXTILE — never requested
         }
         try {
+            val inS = java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray()))
+            assertEquals(0, inS.readUnsignedByte()) // message type, consumed by the client loop
             PcVncClient.readFrameUpdate(
-                java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray())),
+                inS,
                 { _, _, _, _, _ -> },
             )
             org.junit.Assert.fail("expected a require() failure for the unknown encoding")
