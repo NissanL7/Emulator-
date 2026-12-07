@@ -102,6 +102,9 @@ object Routes {
     const val CONTROLLERS = "controllers"
     const val PERFORMANCE = "performance"
     const val PC = "pc"
+    // Round 79: the pack manager moves here; Routes.PC is now the PC HUB
+    // (the rebuilt mockup interface: hero start, container card, games, features).
+    const val PC_COMPAT = "pccompat"
     const val PC_CONSOLE = "pcconsole/{id}"
     // Round 69: the DEDICATED Windows-PC place (slider entry, no game required).
     const val PC_DESKTOP = "pcdesktop"
@@ -123,7 +126,7 @@ private val drawerItems = listOf(
     NavItem(Routes.HOME, "Home", Icons.Filled.Home),
     NavItem(Routes.LIBRARY, "Game Library", Icons.Filled.VideogameAsset),
     NavItem(Routes.EMULATOR, "Emulator", Icons.Filled.Gamepad),
-    NavItem(Routes.PC, "PC Compatibility", Icons.Filled.Computer),
+    NavItem(Routes.PC, "PC Runtime Hub", Icons.Filled.Computer),
     // Round 69: the desktop is its OWN place in the slider — one tap boots the PC.
     NavItem(Routes.PC_DESKTOP, "Windows Desktop", Icons.Filled.DesktopWindows),
     NavItem(Routes.REMOTE, "Remote Gaming", Icons.Filled.CloudSync),
@@ -312,6 +315,10 @@ fun AppRoot(container: AppContainer, glassDark: Boolean = true) {
                     PerformanceScreen(container, openDrawer)
                 }
                 composable(Routes.PC) {
+                    com.nexus.gamehub.ui.pc.PCHubScreen(container, openDrawer, navigate)
+                }
+                // Round 79: the runtime-pack manager lives behind the hub now.
+                composable(Routes.PC_COMPAT) {
                     PCCompatScreen(container, openDrawer, navigate)
                 }
                 composable(Routes.PC_CONSOLE) { entry ->

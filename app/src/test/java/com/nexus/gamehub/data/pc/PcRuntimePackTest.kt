@@ -738,7 +738,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 78"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 79"))
         // Round 73: Xvnc runs with full protocol logging — .xvnc.log carries the
         // server-side SetEncodings/PointerEvent truth for input diagnosis.
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-Log \"*:stderr:100\""))

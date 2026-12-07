@@ -324,7 +324,17 @@ fun PCDesktopScreen(
     var fullscreen by remember { mutableStateOf(false) }   // hide overlays + system bars
     // Round 76: INPUT PROFILES (Winlator-style) — touchpad (desktop work),
     // gamepad overlay, game-keyboard overlay. The switcher pills sit bottom-left.
-    var inputProfile by remember { mutableStateOf(NxInputProfile.TOUCHPAD) }
+    // Round 79: initial profile comes from the hub's chips (SharedPreferences
+    // "nx-pc"/inputProfile) so the chosen method is active from session start.
+    var inputProfile by remember {
+        val saved = runCatching {
+            context.getSharedPreferences("nx-pc", android.content.Context.MODE_PRIVATE)
+                .getString("inputProfile", "TOUCHPAD")
+        }.getOrNull() ?: "TOUCHPAD"
+        mutableStateOf(
+            NxInputProfile.values().firstOrNull { it.name == saved } ?: NxInputProfile.TOUCHPAD,
+        )
+    }
     // Round 76: mobile storage (drive D:) — All-Files-Access grant state.
     var storageManagerOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {

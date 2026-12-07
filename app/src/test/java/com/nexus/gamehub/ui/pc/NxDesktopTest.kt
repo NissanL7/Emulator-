@@ -1,8 +1,10 @@
 package com.nexus.gamehub.ui.pc
 
+import com.nexus.gamehub.data.pc.NxFeaturesIni
 import com.nexus.gamehub.data.pc.PcVncClient
 import com.nexus.gamehub.data.pc.PcVncKeysyms
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -158,6 +160,44 @@ class NxDesktopTest {
         // the long-press must be distinctly longer than a tap so the two never collide
         assertTrue(TouchpadMouse.LONG_PRESS_MS > TouchpadMouse.TAP_MAX_MS)
         assertTrue(TouchpadMouse.DOUBLE_TAP_MS > TouchpadMouse.TAP_MAX_MS)
+    }
+
+    // ---- round 79: the PC HUB rebuild (mockup interface) ----
+
+    @Test
+    fun `features ini round-trips through the super-script key grammar`() {
+        val s = NxFeaturesIni.Settings(
+            profile = "gaming",
+            box64Preset = "stability",
+            audioLatency = "90",
+            debug = true,
+            dxvkHud = true,
+            legacyExtensions = false,
+        )
+        val text = NxFeaturesIni.build(s)
+        // the r78 script parses KEY=VAL lines; PROFILE / BOX64_PRESET / AUDIO_LATENCY
+        // / DEBUG=1 / ENV_DXVK_HUD=fps must all appear verbatim
+        assertTrue(text.contains("PROFILE=gaming"))
+        assertTrue(text.contains("BOX64_PRESET=stability"))
+        assertTrue(text.contains("AUDIO_LATENCY=90"))
+        assertTrue(text.contains("DEBUG=1"))
+        assertTrue(text.contains("ENV_DXVK_HUD=fps"))
+        assertFalse(text.contains("MESA_EXTENSION"))
+        val back = NxFeaturesIni.parse(text)
+        assertEquals(s, back)
+        // empty settings build a comment-only ini (all features default-off)
+        val empty = NxFeaturesIni.build(NxFeaturesIni.Settings())
+        assertFalse(empty.contains("PROFILE="))
+        assertTrue(NxFeaturesIni.parse(empty).isEmpty)
+    }
+
+    @Test
+    fun `hub maps imported exes to the wine Z drive path`() {
+        val romsPc = File("/data/app/roms/pc")
+        val exe = File(romsPc, "Imported/Foo/game.exe")
+        assertEquals("Z:\\nexusrom\\Imported\\Foo\\game.exe", zPathOf(exe, romsPc))
+        val flat = File(romsPc, "Imported/setup.exe")
+        assertEquals("Z:\\nexusrom\\Imported\\setup.exe", zPathOf(flat, romsPc))
     }
 
     // ---- round 76: input profiles + mobile storage ----

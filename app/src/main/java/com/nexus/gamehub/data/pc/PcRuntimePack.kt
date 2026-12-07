@@ -621,7 +621,7 @@ echo "[nxprobe] super| done (profile=${'$'}{nx_profile:-none} preset=${'$'}{nx_p
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 78 (THE SUPER-EMULATOR feature script: all-emulator fusion — Winlator presets/drive-maps/registry-knobs/shortcuts/DXVK+user-DLLs, Mobox audio-latency/backup-restore/TU_DEBUG, Limbo machine report + SCREEN geometry, Bochs DEBUG, Vectras ISO drive pass-through, Nexus Apps/My Games/startup hook)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 79 (THE PC HUB rebuild: mockup interface — hero START WINDOWS DESKTOP, container component card, input-method chips persisted to nx-pc prefs, drive D: grant card, MY PC GAMES launcher via .nxrun, SUPER-EMULATOR features editor writing nx-features.ini for the r78 script; super-script itself unchanged)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
