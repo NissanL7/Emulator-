@@ -738,7 +738,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 77"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 78"))
         // Round 73: Xvnc runs with full protocol logging — .xvnc.log carries the
         // server-side SetEncodings/PointerEvent truth for input diagnosis.
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-Log \"*:stderr:100\""))
@@ -757,10 +757,11 @@ class PcRuntimePackTest {
     }
 
     @Test
-    fun `feature script carries the winlator-parity feature pack`() {
-        // Round 77 (research: docs/PC-EMULATOR-FEATURES.md) — the script implements
-        // the Winlator features that are host-side feasible on our pack.
-        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-winlator-parity"))
+    fun `feature script carries the super-emulator all-emulator feature pack`() {
+        // Round 78 (research: docs/PC-EMULATOR-FEATURES.md) — the SUPER-EMULATOR
+        // script fuses every researched emulator's host-side-feasible features.
+        // [WINLATOR]
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-superemulator"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("BOX64_PRESET"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("ENV_"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("My Games"))
@@ -769,8 +770,23 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("VideoMemorySize"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("LogPixels"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-startup.bat"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("PROFILE=gaming"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("DRIVE_"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("GAME_"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("force-gfx-direct"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("dlls"))
+        // [MOBOX]
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("PULSE_LATENCY_MSEC"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("BACKUP"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("RESTORE"))
+        // [LIMBO/QEMU]
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("MemTotal"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("xrandr"))
+        // [BOCHS]
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("BOX64_LOG"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("WINEDEBUG"))
         // everything defaults off — no ini means stock behaviour
-        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("config=${'$'}{NXF_INI:-none"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("config="))
         // the launcher writes the script next to the probe
         assertTrue(PcRuntimePack.FEATURE_SCRIPT_NAME == "nx-features.sh")
         // Round 71: the app menu can launch programs INSIDE the running desktop

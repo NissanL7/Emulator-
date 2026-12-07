@@ -117,7 +117,40 @@ editable, no reinstall) and applies, in Winlator order:
 Everything defaults OFF — with no ini the script is a no-op apart from the My Games
 folder, so the proven r76 boot path cannot regress.
 
-## 5. Prioritized roadmap extracted from the research (P2+)
+## 5. THE SUPER-EMULATOR (r78) — "all the features of all emulators" in one script
+
+`scripts/pc/nx-superemulator.sh` (embedded as `PcRuntimePack.FEATURE_SCRIPT` →
+written next to the probe as `nx-features.sh`, sourced by the probe before the
+wine chain). Every key defaults OFF; `D:/NexusPC/features.ini` (drive D:) or
+`roms/pc/nx-features.ini` turns features on. Feature → key → origin:
+
+| Feature (from research) | ini key / action | Origin emulator |
+|---|---|---|
+| One-key container bundles | `PROFILE=balance\|gaming\|compatibility\|legacy` | Winlator presets |
+| Box64 dynarec presets | `BOX64_PRESET=performance\|compatibility\|stability` | Winlator Advanced / Mobox dynarec menu |
+| Container env vars | `ENV_<NAME>=<value>` (DXVK_HUD, MESA_EXTENSION_MAX_YEAR, TU_DEBUG=a7xx fix, LANG…) | Winlator env rows / Mobox TU_DEBUG |
+| Audio latency fix | `AUDIO_LATENCY=90` → PULSE_LATENCY_MSEC | Mobox (~90 ms for old titles) |
+| DX9-11 → Vulkan (user-supplied) | drop dlls in `D:/NexusPC/dxvk/` (+`x86/`) → installed + native overrides | Winlator DXVK component |
+| ANY user DLL component | `D:/NexusPC/dlls/*.dll` → system32 + override (cnc-ddraw, dxvk-async, xinput1_3…) | Winlator installable_components / CNC-DDraw |
+| Registry graphics knobs | `CSMT`, `VIDEO_MEM`, `GPU_ID`, `GPU_VENDOR`, `ORM`, `DPI` | Winlator registry editor |
+| Extra drive mappings | `DRIVE_E=/sdcard-mobile/ISO` (any letter) | Winlator drive maps |
+| Multi-OS installer pass-through | ISO folder as a drive letter | Vectras VM |
+| Machine config report | RAM + cores echoed at start (proot shares host) | Limbo/QEMU VM dialog |
+| Virtual display geometry | `SCREEN=1280x720` → xrandr on the Xvnc display | Limbo resolution setting |
+| CPU affinity | `CPU_AFFINITY=0-3` → taskset on the session (children inherit) | Winlator setCPUList |
+| Per-shortcut exec args | `GAME_<name>_ARGS=-force-gfx-direct` baked into My Games .bat | Winlator shortcut args (Unity fix) |
+| My Games folder | auto `.bat` per Imported exe | Winlator shortcuts |
+| Prefix backup | `BACKUP=1` → tar.gz into `D:/NexusPC/backups/` | Mobox backup & restore / Bochs snapshot |
+| Prefix restore | `RESTORE=<basename>` | Mobox |
+| Precision debug | `DEBUG=1` → BOX64_LOG=1 + WINEDEBUG=+seh,+loaddll | Bochs accuracy / Mobox debug |
+| Startup script | `D:/NexusPC/nx-startup.bat` runs after desktop up | Winlator/general autorun |
+| App layers (always on) | Nexus Apps folder, My Games, `.nxrun` side menu, 🖐🎮⌨ profiles, drive D: | Nexus r66–r76 |
+
+Not scriptable on the current fixed pack (P2): DXVK/Turnip/VirGL **as shipped
+pack components** (needs Vulkan in the guest), Wine Mono/Gecko installers,
+multiple wine versions, per-container isolated prefixes, screen post-FX.
+
+## 6. Prioritized roadmap extracted from the research (P2+)
 
 1. **P2 pack work**: ship DXVK (+ VKD3D later) as pack components like Winlator's
    `installable_components/*.tzst`; then Turnip/Zink evaluation (needs Vulkan into the

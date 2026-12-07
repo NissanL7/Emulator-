@@ -283,77 +283,118 @@ object PcRuntimePack {
      *  argv ($1 wine, $2 exe) so one session yields the full bisect. */
     const val PROBE_SCRIPT_NAME: String = "nexus-probe.sh"
 
-    // ROUND-77: Winlator-parity feature pack script (research: docs/PC-EMULATOR-FEATURES.md).
-    // Written next to the probe as nx-features.sh and SOURCED by the probe right before
-    // the wine chain starts; see scripts/pc/nx-winlator-parity.sh (the canonical copy).
-    const val FEATURE_SCRIPT_NAME: String = "nx-features.sh"
+    // ROUND-78: THE NEXUS SUPER-EMULATOR feature pack (user request: "make a
+    // script on a super advance emulator thats all the features of all
+    // emulators") — fuses Winlator + Mobox + Limbo/QEMU + Bochs + Vectras
+    // features; canonical copy scripts/pc/nx-superemulator.sh, research matrix
+    // docs/PC-EMULATOR-FEATURES.md. Written next to the probe as nx-features.sh
+    // and SOURCED by the probe before the wine chain starts.
     const val FEATURE_SCRIPT: String = """#!/system/bin/sh
 # ============================================================================
-# nx-winlator-parity.sh — NexusGameHub PC runtime, Winlator-parity feature pack
-# (round 77; user request: "search winlator full pc features + other pc emulators
-#  and extract their features and make a script")
+# nx-superemulator.sh — THE NEXUS SUPER-EMULATOR feature pack (round 78)
+# "make a script on a super advance emulator thats all the features of all
+#  emulators" — one script fusing the extracted feature sets of EVERY PC
+# emulator the r77 research covered. Supersedes nx-winlator-parity.sh (r77)
+# as the embedded FEATURE_SCRIPT (same ini contract, nx-features.sh filename,
+# sourced by nexus-probe.sh before the wine chain starts).
 #
-# Research sources this extracts from: Winlator README v11.2 + DeepWiki container
-# docs (Box64 presets, container env vars, registry graphics knobs, per-game
-# shortcuts), Mobox README (DXVK variants, dynarec menus, system settings).
-# Full matrix: docs/PC-EMULATOR-FEATURES.md
+# Feature provenance (see docs/PC-EMULATOR-FEATURES.md for the full matrix):
+#   [WINLATOR]  containers, drive mappings, Box64 presets, registry graphics
+#               knobs, per-game shortcut args, DXVK + user-DLL components,
+#               GPU spoofing, CPU affinity, startup-style env vars
+#   [MOBOX]     dynarec menus, audio latency, prefix backup/restore, a7xx
+#               flicker fix (TU_DEBUG via ENV_), wine locale via ENV_LANG
+#   [LIMBO/QEMU] machine-config report (RAM/CPU), virtual display geometry
+#   [BOCHS]     precision debug logging (BOX64_LOG + WINEDEBUG)
+#   [VECTRAS]   multi-OS installer pass-through (ISO folder as a drive)
+#   [NEXUS]     Nexus Apps + My Games desktop layers, drive D: phone storage,
+#               startup hook, nxrun side menu (r71), input profiles (r76)
 #
-# Runs INSIDE the proot guest (glibc rootfs), sourced by nexus-probe.sh right
-# before the wine chain starts — after wineboot, before explorer/the exe.
-# Positional context from the probe: ${'$'}1 = wine guest path, ${'$'}3 = box64 guest path.
-#
-# Configuration (Winlator "container settings" analog) — a KEY=VAL ini, read from
-# the FIRST existing file:
-#   1. /sdcard-mobile/NexusPC/features.ini   (drive D: in Windows — edit from any
-#      Android file manager, no reinstall needed)
+# Config: a KEY=VAL ini read from the FIRST existing file:
+#   1. /sdcard-mobile/NexusPC/features.ini   (drive D: in Windows — edit from
+#      any Android file manager, no reinstall)
 #   2. /nexusrom/nx-features.ini             (app roms/pc folder)
 #
-# Keys (all optional; unset = feature off = stock r76 behaviour):
-#   BOX64_PRESET=performance | compatibility | stability
-#       Box64 dynarec presets (Winlator Advanced tab): performance = big-block
-#       max speed; compatibility = strongmem balanced; stability = safe-strongmem
-#       (Unity/precision engines).
-#   ENV_<NAME>=<value>
-#       Any guest environment variable (Winlator container env vars):
-#       ENV_DXVK_HUD=fps, ENV_MESA_EXTENSION_MAX_YEAR=2003, ENV_WINEDEBUG=...
-#   CSMT=<n>              wine Direct3D CSMT (command-stream multithreading)
-#   VIDEO_MEM=<MB>        wine VideoMemorySize override
-#   DPI=<n>               wine LogPixels DPI (Winlator DPI scaling)
-#   MY_GAMES=0            disable the My Games desktop folder (default on)
-#   STARTUP=0             disable the startup.bat hook (default on)
+# KEYS (all optional; unset = off = the device-proven stock behaviour):
+#   PROFILE=balance|gaming|compatibility|legacy
+#       One-key bundles (Winlator preset rows): sets Box64 preset + env
+#       defaults; individual keys below still override.
+#   BOX64_PRESET=performance|compatibility|stability   [WINLATOR]
+#   ENV_<NAME>=<value>      any guest env var                [WINLATOR/MOBOX]
+#       e.g. ENV_DXVK_HUD=fps  ENV_MESA_EXTENSION_MAX_YEAR=2003
+#            ENV_TU_DEBUG=sysmem (a7xx flicker fix)  ENV_LANG=en_US.utf8
+#   AUDIO_LATENCY=<ms>      -> PULSE_LATENCY_MSEC            [MOBOX]
+#   CSMT=<n>                wine Direct3D CSMT               [WINLATOR]
+#   VIDEO_MEM=<MB>          wine VideoMemorySize             [WINLATOR]
+#   GPU_ID=<dec-or-0xhex>   VideoPciDeviceID spoof           [WINLATOR]
+#   GPU_VENDOR=<dec-or-0x>  VideoPciVendorID spoof           [WINLATOR]
+#   ORM=fbo|backbuffer      OffscreenRenderingMode           [WINLATOR]
+#   DPI=<n>                 wine LogPixels                   [WINLATOR]
+#   SCREEN=<WxH>            xrandr resize of the Xvnc display [LIMBO/QEMU]
+#   CPU_AFFINITY=<list>     taskset the session (children inherit) [WINLATOR]
+#   DRIVE_<L>=/guest/path   extra drive letter               [WINLATOR]
+#       e.g. DRIVE_E=/sdcard-mobile/ISO  (VECTRAS installer pass-through)
+#   GAME_<NAME>_ARGS=...    per-shortcut exec args           [WINLATOR]
+#       e.g. GAME_unitygame_ARGS=-force-gfx-direct
+#   DLL install dirs (files copied into system32 + native overrides):
+#       D:/NexusPC/dxvk/            d3d9/d3d10core/d3d11/dxgi  [WINLATOR DXVK]
+#       D:/NexusPC/dxvk/x86/        32-bit variants -> syswow64
+#       D:/NexusPC/dlls/            ANY user dll (cnc-ddraw, dxvk-async,
+#                                   xinput1_3, ...)           [WINLATOR comps]
+#   BACKUP=1                tar the wineprefix to D:/NexusPC/backups [MOBOX]
+#   RESTORE=<basename>      untar a backup over the prefix   [MOBOX]
+#   DEBUG=1                 BOX64_LOG=1 + WINEDEBUG=+seh,+loaddll  [BOCHS]
+#   MY_GAMES=0 / STARTUP=0  disable those layers (default on)
 #
-# DXVK (user-supplied, since the pack is fixed): drop DXVK release DLLs into
-#   D:/NexusPC/dxvk/          -> installed into the 64-bit system32
-#   D:/NexusPC/dxvk/x86/      -> installed into the 32-bit syswow64 (if present)
-# and the script sets native DLL overrides for every DLL it installs.
-#
-# Startup hook: D:/NexusPC/nx-startup.bat (or /nexusrom/nx-startup.bat) runs in
-# the session right after the desktop comes up — installers, patches, autorun.
+# Startup hook: D:/NexusPC/nx-startup.bat (or /nexusrom/nx-startup.bat) runs
+# in-session right after the desktop comes up.
 # ============================================================================
 
-NXF_MARKER="round 77"
+NXS_MARKER="round 78"
 # Guest roots (overridable for host-side dry-run tests; the guest uses defaults).
 NXROM="${'$'}{NXROM:-/nexusrom}"
 NXPC="${'$'}{NXPC:-/sdcard-mobile/NexusPC}"
+NXPREFIX="${'$'}{WINEPREFIX:-/wineprefix}"
 NXF_INI=""
 NXF_STARTUP=""
 NXF_STARTUP_SRC=""
 
-# ---- 1. locate config ------------------------------------------------------
+echo "[nxprobe] super| +==================================================================+"
+echo "[nxprobe] super| | NEXUS SUPER-EMULATOR ${'$'}NXS_MARKER — all-emulator feature fusion    |"
+echo "[nxprobe] super| | winlator: presets/drive-maps/registry-knobs/shortcuts/DXVK/dlls  |"
+echo "[nxprobe] super| | mobox: audio-latency/backup-restore/env (TU_DEBUG, LANG)         |"
+echo "[nxprobe] super| | limbo-qemu: machine report + display geometry | bochs: debug      |"
+echo "[nxprobe] super| | vectras: ISO drive pass-through | nexus: apps/games/startup       |"
+echo "[nxprobe] super| +==================================================================+"
+# [LIMBO/QEMU] machine-config report — what a Limbo VM dialog would show.
+NXMEMKB=0
+while IFS= read -r MXL || [ -n "${'$'}MXL" ]; do
+  case "${'$'}MXL" in MemTotal:*) NXMEMKB="${'$'}{MXL#MemTotal:}"; NXMEMKB="${'$'}{NXMEMKB%%kB}";; esac
+done < /proc/meminfo 2>/dev/null
+NXMEMMB=${'$'}((NXMEMKB/1024))
+echo "[nxprobe] super| machine: RAM ~${'$'}{NXMEMMB} MB, cores ${'$'}(grep -c processor /proc/cpuinfo 2>/dev/null || echo '?') (host values; proot shares them)"
+
+# ---- 1. PROFILE bundles (defaults; ini keys below still override) ----------
+nx_preset=""; nx_csmt=""; nx_vmem=""; nx_dpi=""; nx_mygames=""; nx_startup_off=""
+nx_profile=""
 if [ -f "${'$'}NXPC/features.ini" ]; then
   NXF_INI=${'$'}NXPC/features.ini
 elif [ -f "${'$'}NXROM/nx-features.ini" ]; then
   NXF_INI=${'$'}NXROM/nx-features.ini
 fi
+if [ -n "${'$'}NXF_INI" ]; then
+  while IFS= read -r NXPL || [ -n "${'$'}NXPL" ]; do
+    case "${'$'}NXPL" in PROFILE=*) nx_profile="${'$'}{NXPL#PROFILE=}";; esac
+  done < "${'$'}NXF_INI"
+fi
+case "${'$'}nx_profile" in
+  gaming)        nx_preset=performance; nx_csmt=1 ;;
+  compatibility) nx_preset=stability ;;
+  legacy)        nx_preset=compatibility ;;
+esac
+[ -n "${'$'}nx_profile" ] && echo "[nxprobe] super| PROFILE=${'$'}nx_profile bundle applied (individual keys still override)"
 
-# ---- 2. Box64 dynarec preset (Winlator Advanced tab) -----------------------
-nx_preset=""
-nx_csmt=""
-nx_vmem=""
-nx_dpi=""
-nx_mygames=""
-nx_startup_off=""
-
+# ---- 2. Box64 dynarec preset [WINLATOR Advanced tab / MOBOX dynarec menu] --
 if [ -n "${'$'}NXF_INI" ]; then
   while IFS= read -r NXFL || [ -n "${'$'}NXFL" ]; do
     case "${'$'}NXFL" in
@@ -367,6 +408,15 @@ if [ -n "${'$'}NXF_INI" ]; then
           CSMT)         nx_csmt="${'$'}NXFV" ;;
           VIDEO_MEM)    nx_vmem="${'$'}NXFV" ;;
           DPI)          nx_dpi="${'$'}NXFV" ;;
+          CPU_AFFINITY) nx_affinity="${'$'}NXFV" ;;
+          AUDIO_LATENCY) nx_audio="${'$'}NXFV" ;;
+          SCREEN)       nx_screen="${'$'}NXFV" ;;
+          GPU_ID)       nx_gpuid="${'$'}NXFV" ;;
+          GPU_VENDOR)   nx_gpuven="${'$'}NXFV" ;;
+          ORM)          nx_orm="${'$'}NXFV" ;;
+          BACKUP)       [ "${'$'}NXFV" = "1" ] && nx_backup=1 ;;
+          RESTORE)      nx_restore="${'$'}NXFV" ;;
+          DEBUG)        [ "${'$'}NXFV" = "1" ] && nx_debug=1 ;;
           MY_GAMES)     nx_mygames="${'$'}NXFV" ;;
           STARTUP)      [ "${'$'}NXFV" = "0" ] && nx_startup_off=1 ;;
         esac
@@ -375,24 +425,22 @@ if [ -n "${'$'}NXF_INI" ]; then
   done < "${'$'}NXF_INI"
 fi
 
-echo "[nxprobe] features| winlator-parity feature script ${'$'}NXF_MARKER: config=${'$'}{NXF_INI:-none (defaults)}"
-
 case "${'$'}nx_preset" in
   performance)
     export BOX64_DYNAREC_BIGBLOCK=1 BOX64_DYNAREC_STRONGMEM=0 BOX64_DYNAREC_SAFE_STRONGMEM=0
-    echo "[nxprobe] features| BOX64 preset=performance (BIGBLOCK=1, max speed — Winlator 'Performance')"
+    echo "[nxprobe] super| BOX64 preset=performance (BIGBLOCK=1 — Winlator 'Performance')"
     ;;
   compatibility)
     export BOX64_DYNAREC_BIGBLOCK=0 BOX64_DYNAREC_STRONGMEM=1 BOX64_DYNAREC_SAFE_STRONGMEM=0
-    echo "[nxprobe] features| BOX64 preset=compatibility (STRONGMEM=1 — Winlator 'Compatibility')"
+    echo "[nxprobe] super| BOX64 preset=compatibility (STRONGMEM=1 — Winlator 'Compatibility')"
     ;;
   stability)
     export BOX64_DYNAREC_BIGBLOCK=0 BOX64_DYNAREC_STRONGMEM=1 BOX64_DYNAREC_SAFE_STRONGMEM=1 BOX64_DYNAREC_MMAP=1
-    echo "[nxprobe] features| BOX64 preset=stability (SAFE_STRONGMEM=1 — Winlator 'Stability', Unity engines)"
+    echo "[nxprobe] super| BOX64 preset=stability (SAFE_STRONGMEM=1 — Unity engines)"
     ;;
 esac
 
-# ---- 3. container env vars (ENV_* passthrough) ------------------------------
+# ---- 3. container env vars [WINLATOR env rows / MOBOX TU_DEBUG, LANG] ------
 if [ -n "${'$'}NXF_INI" ]; then
   while IFS= read -r NXFL || [ -n "${'$'}NXFL" ]; do
     case "${'$'}NXFL" in
@@ -404,28 +452,127 @@ if [ -n "${'$'}NXF_INI" ]; then
           *[!A-Za-z0-9_]*) ;;
           "") ;;
           *) export "${'$'}NXFN=${'$'}NXFV"
-             echo "[nxprobe] features| env ${'$'}NXFN=${'$'}NXFV" ;;
+             echo "[nxprobe] super| env ${'$'}NXFN=${'$'}NXFV" ;;
+        esac
+      ;;
+    esac
+  done < "${'$'}NXF_INI"
+fi
+# [MOBOX] audio latency — the ALSA/PulseAudio crackling fix (~90 ms for old titles)
+[ -n "${'$'}nx_audio" ] && export PULSE_LATENCY_MSEC="${'$'}nx_audio" && echo "[nxprobe] super| audio latency ${'$'}{nx_audio} ms (PULSE_LATENCY_MSEC)"
+
+# ---- 4. registry graphics knobs [WINLATOR Container settings] --------------
+nx_reg() {
+  if [ -n "${'$'}1" ] && [ -n "${'$'}2" ] && [ -n "${'$'}3" ] && [ -n "${'$'}4" ] && [ -n "${'$'}5" ] && [ -n "${'$'}6" ]; then
+    "${'$'}5" "${'$'}6" reg add "${'$'}1" /v "${'$'}2" /t "${'$'}3" /d "${'$'}4" /f >"${'$'}NXROM/.nxreg.out" 2>&1 \
+      && echo "[nxprobe] super| reg ${'$'}2=${'$'}4" \
+      || echo "[nxprobe] super| reg ${'$'}2 FAILED (see ${'$'}NXROM/.nxreg.out)"
+  fi
+}
+NXD3D='HKCU\Software\Wine\Direct3D'
+[ -n "${'$'}nx_csmt" ]   && nx_reg "${'$'}NXD3D" CSMT REG_DWORD "${'$'}nx_csmt" "${'$'}{3:-}" "${'$'}{1:-}"
+[ -n "${'$'}nx_vmem" ]   && nx_reg "${'$'}NXD3D" VideoMemorySize REG_SZ "${'$'}nx_vmem" "${'$'}{3:-}" "${'$'}{1:-}"
+[ -n "${'$'}nx_gpuid" ]  && nx_reg "${'$'}NXD3D" VideoPciDeviceID REG_DWORD "${'$'}nx_gpuid" "${'$'}{3:-}" "${'$'}{1:-}"
+[ -n "${'$'}nx_gpuven" ] && nx_reg "${'$'}NXD3D" VideoPciVendorID REG_DWORD "${'$'}nx_gpuven" "${'$'}{3:-}" "${'$'}{1:-}"
+[ -n "${'$'}nx_orm" ]    && nx_reg "${'$'}NXD3D" OffscreenRenderingMode REG_SZ "${'$'}nx_orm" "${'$'}{3:-}" "${'$'}{1:-}"
+[ -n "${'$'}nx_dpi" ]    && nx_reg 'HKCU\Control Panel\Desktop' LogPixels REG_DWORD "${'$'}nx_dpi" "${'$'}{3:-}" "${'$'}{1:-}"
+
+# ---- 5. CPU affinity [WINLATOR setCPUList] ---------------------------------
+# Pin the SESSION shell; the wine chain + startup children inherit the mask.
+if [ -n "${'$'}nx_affinity" ] && command -v taskset >/dev/null 2>&1; then
+  taskset -pc "${'$'}nx_affinity" ${'$'}${'$'} >/dev/null 2>&1 \
+    && echo "[nxprobe] super| CPU affinity pinned to ${'$'}nx_affinity (session children inherit)" \
+    || echo "[nxprobe] super| CPU affinity FAILED (taskset could not pin ${'$'}${'$'})"
+fi
+
+# ---- 6. display geometry [LIMBO/QEMU machine config analog] -----------------
+if [ -n "${'$'}nx_screen" ] && command -v xrandr >/dev/null 2>&1 && [ -n "${'$'}DISPLAY" ]; then
+  xrandr -s "${'$'}nx_screen" >/dev/null 2>&1 \
+    && echo "[nxprobe] super| display geometry ${'$'}nx_screen (xrandr)" \
+    || echo "[nxprobe] super| display geometry ${'$'}nx_screen FAILED (xrandr)"
+fi
+
+# ---- 7. extra drive letters [WINLATOR drive mappings / VECTRAS ISO] --------
+if [ -n "${'$'}NXF_INI" ]; then
+  while IFS= read -r NXFL || [ -n "${'$'}NXFL" ]; do
+    case "${'$'}NXFL" in
+      DRIVE_?*=*)
+        NXFK="${'$'}{NXFL%%=*}"
+        NXFV="${'$'}{NXFL#*=}"
+        NXDL="${'$'}{NXFK#DRIVE_}"
+        NXDLC="${'$'}{NXDL,,}"
+        case "${'$'}NXDLC" in
+          [a-z]) mkdir -p "${'$'}{NXPREFIX}/dosdevices" 2>/dev/null
+                 ln -sfn "${'$'}NXFV" "${'$'}{NXPREFIX}/dosdevices/${'$'}NXDLC:" 2>/dev/null \
+                   && echo "[nxprobe] super| drive ${'$'}NXDLC: -> ${'$'}NXFV" ;;
         esac
       ;;
     esac
   done < "${'$'}NXF_INI"
 fi
 
-# ---- 4. registry graphics knobs (only when set — each is one wine reg add) --
-nx_reg() {
-  if [ -n "${'$'}1" ] && [ -n "${'$'}2" ] && [ -n "${'$'}3" ] && [ -n "${'$'}4" ]; then
-    "${'$'}5" "${'$'}6" reg add "${'$'}1" /v "${'$'}2" /t "${'$'}3" /d "${'$'}4" /f >"${'$'}NXROM/.nxreg.out" 2>&1 \
-      && echo "[nxprobe] features| reg ${'$'}2=${'$'}4" \
-      || echo "[nxprobe] features| reg ${'$'}2 FAILED (see /nexusrom/.nxreg.out)"
-  fi
-}
-[ -n "${'$'}nx_csmt" ] && nx_reg 'HKCU\Software\Wine\Direct3D' CSMT REG_DWORD "${'$'}nx_csmt" "${'$'}{3:-}" "${'$'}{1:-}"
-[ -n "${'$'}nx_vmem" ] && nx_reg 'HKCU\Software\Wine\Direct3D' VideoMemorySize REG_SZ "${'$'}nx_vmem" "${'$'}{3:-}" "${'$'}{1:-}"
-[ -n "${'$'}nx_dpi" ]  && nx_reg 'HKCU\Control Panel\Desktop'  LogPixels REG_DWORD "${'$'}nx_dpi"  "${'$'}{3:-}" "${'$'}{1:-}"
+# ---- 8. prefix backup / restore [MOBOX backup&restore / BOCHS snapshot] -----
+if [ "${'$'}nx_backup" = "1" ] && command -v tar >/dev/null 2>&1; then
+  NXBKDIR="${'$'}NXPC/backups"
+  mkdir -p "${'$'}NXBKDIR" 2>/dev/null
+  NXBK="${'$'}NXBKDIR/wineprefix-${'$'}(date +%Y%m%d-%H%M%S).tar.gz"
+  tar -czf "${'$'}NXBK" -C / "${'$'}{NXPREFIX##*/}" 2>/dev/null
+  # tar's exit code trips on benign warnings (file-changed during read); the
+  # archive itself is the truth.
+  [ -s "${'$'}NXBK" ] \
+    && echo "[nxprobe] super| BACKUP ok: ${'$'}NXBK" \
+    || echo "[nxprobe] super| BACKUP FAILED (prefix size or storage)"
+fi
+if [ -n "${'$'}nx_restore" ] && command -v tar >/dev/null 2>&1 && [ -f "${'$'}NXPC/backups/${'$'}nx_restore" ]; then
+  tar -xzf "${'$'}NXPC/backups/${'$'}nx_restore" -C / 2>/dev/null \
+    && echo "[nxprobe] super| RESTORE ok: ${'$'}nx_restore" \
+    || echo "[nxprobe] super| RESTORE FAILED"
+fi
 
-# ---- 5. My Games desktop folder (Winlator shortcut layer) -------------------
+# ---- 9. DLL components [WINLATOR DXVK + installable_components] -------------
+NXPREFIX_SYS32="${'$'}{NXPREFIX}/drive_c/windows/system32"
+NXPREFIX_SYSWOW="${'$'}{NXPREFIX}/drive_c/windows/syswow64"
+NXDLLS=0
+for NXDLL in d3d9 d3d10core d3d11 dxgi; do
+  if [ -s "${'$'}NXPC/dxvk/${'$'}NXDLL.dll" ]; then
+    if cat "${'$'}NXPC/dxvk/${'$'}NXDLL.dll" > "${'$'}NXPREFIX_SYS32/${'$'}NXDLL.dll" 2>/dev/null \
+       && [ -s "${'$'}NXPREFIX_SYS32/${'$'}NXDLL.dll" ]; then
+      nx_reg 'HKCU\Software\Wine\DllOverrides' "${'$'}NXDLL" REG_SZ native "${'$'}{3:-}" "${'$'}{1:-}"
+      NXDLLS=${'$'}((NXDLLS+1))
+    fi
+  fi
+  if [ -s "${'$'}NXPC/dxvk/x86/${'$'}NXDLL.dll" ] && [ -d "${'$'}NXPREFIX_SYSWOW" ]; then
+    if cat "${'$'}NXPC/dxvk/x86/${'$'}NXDLL.dll" > "${'$'}NXPREFIX_SYSWOW/${'$'}NXDLL.dll" 2>/dev/null \
+       && [ -s "${'$'}NXPREFIX_SYSWOW/${'$'}NXDLL.dll" ]; then
+      nx_reg 'HKCU\Software\Wine\DllOverrides' "${'$'}NXDLL" REG_SZ native,builtin "${'$'}{3:-}" "${'$'}{1:-}"
+      NXDLLS=${'$'}((NXDLLS+1))
+    fi
+  fi
+done
+[ "${'$'}NXDLLS" -gt 0 ] && echo "[nxprobe] super| DXVK: ${'$'}NXDLLS DLL(s) installed from D:/NexusPC/dxvk with native overrides"
+# [WINLATOR installable_components analog] ANY user dll -> system32 + native override
+if [ -d "${'$'}NXPC/dlls" ]; then
+  for NXDLLF in "${'$'}NXPC"/dlls/*.dll; do
+    [ -f "${'$'}NXDLLF" ] || continue
+    NXDLLB="${'$'}{NXDLLF##*/}"
+    NXDLLN="${'$'}{NXDLLB%.dll}"
+    if cat "${'$'}NXDLLF" > "${'$'}NXPREFIX_SYS32/${'$'}NXDLLB" 2>/dev/null && [ -s "${'$'}NXPREFIX_SYS32/${'$'}NXDLLB" ]; then
+      nx_reg 'HKCU\Software\Wine\DllOverrides' "${'$'}NXDLLN" REG_SZ native "${'$'}{3:-}" "${'$'}{1:-}"
+      NXDLLS=${'$'}((NXDLLS+1))
+    fi
+  done
+  echo "[nxprobe] super| user DLL dir D:/NexusPC/dlls processed (total installs: ${'$'}NXDLLS)"
+fi
+
+# ---- 10. precision debug [BOCHS accuracy / MOBOX debug settings] ------------
+if [ "${'$'}nx_debug" = "1" ]; then
+  export BOX64_LOG=1 WINEDEBUG="+seh,+loaddll"
+  echo "[nxprobe] super| DEBUG on: BOX64_LOG=1 WINEDEBUG=+seh,+loaddll (chain log becomes verbose)"
+fi
+
+# ---- 11. My Games desktop folder [WINLATOR per-game shortcuts] --------------
 if [ "${'$'}nx_mygames" != "0" ] && [ -d "${'$'}NXROM/Imported" ]; then
-  NXGAMES="${'$'}{WINEPREFIX:-/wineprefix}/drive_c/users/root/Desktop/My Games"
+  NXGAMES="${'$'}{NXPREFIX}/drive_c/users/root/Desktop/My Games"
   mkdir -p "${'$'}NXGAMES" 2>/dev/null
   NXGCOUNT=0
   for NXEXE in "${'$'}NXROM"/Imported/*.exe "${'$'}NXROM"/Imported/*/*.exe; do
@@ -433,34 +580,22 @@ if [ "${'$'}nx_mygames" != "0" ] && [ -d "${'$'}NXROM/Imported" ]; then
     NXBASE="${'$'}{NXEXE##*/}"
     NXREL="${'$'}{NXEXE#"${'$'}NXROM"/}"
     NXWIN="Z:\\nexusrom\\${'$'}{NXREL//\//\\}"
-    printf '@start "" "%s"\r\n' "${'$'}NXWIN" > "${'$'}NXGAMES/${'$'}{NXBASE%.exe}.bat" 2>/dev/null
+    NXARGS=""
+    if [ -n "${'$'}NXF_INI" ]; then
+      while IFS= read -r NXGL || [ -n "${'$'}NXGL" ]; do
+        case "${'$'}NXGL" in
+          GAME_${'$'}{NXBASE%.exe}_ARGS=*) NXARGS="${'$'}{NXGL#*=}" ;;
+        esac
+      done < "${'$'}NXF_INI"
+    fi
+    printf '@start "" "%s" %s\r\n' "${'$'}NXWIN" "${'$'}NXARGS" > "${'$'}NXGAMES/${'$'}{NXBASE%.exe}.bat" 2>/dev/null
     NXGCOUNT=${'$'}((NXGCOUNT+1))
   done
-  printf 'One .bat per exe found in Z:\\nexusrom\\Imported (phone: Android/data/com.nexus.gamehub/files/roms/pc/Imported).\r\nDouble-click to launch in this desktop session.\r\n' > "${'$'}NXGAMES/READ ME.txt" 2>/dev/null
-  echo "[nxprobe] features| My Games folder on the Windows desktop: ${'$'}NXGCOUNT launcher(s) for Z:\\nexusrom\\Imported"
+  printf 'One .bat per exe in Z:\\nexusrom\\Imported. GAME_<name>_ARGS keys add launch arguments.\r\n' > "${'$'}NXGAMES/READ ME.txt" 2>/dev/null
+  echo "[nxprobe] super| My Games folder: ${'$'}NXGCOUNT launcher(s) (per-game args supported)"
 fi
 
-# ---- 6. user-supplied DXVK install (pack is fixed; bring your own DXVK) -----
-NXDXVK=0
-for NXDLL in d3d9 d3d10core d3d11 dxgi; do
-  if [ -s "${'$'}NXPC/dxvk/${'$'}NXDLL.dll" ]; then
-    if cat "${'$'}NXPC/dxvk/${'$'}NXDLL.dll" > "${'$'}{WINEPREFIX:-/wineprefix}/drive_c/windows/system32/${'$'}NXDLL.dll" 2>/dev/null \
-       && [ -s "${'$'}{WINEPREFIX:-/wineprefix}/drive_c/windows/system32/${'$'}NXDLL.dll" ]; then
-      nx_reg 'HKCU\Software\Wine\DllOverrides' "${'$'}NXDLL" REG_SZ native "${'$'}{3:-}" "${'$'}{1:-}"
-      NXDXVK=${'$'}((NXDXVK+1))
-    fi
-  fi
-  if [ -s "${'$'}NXPC/dxvk/x86/${'$'}NXDLL.dll" ] && [ -d "${'$'}{WINEPREFIX:-/wineprefix}/drive_c/windows/syswow64" ]; then
-    if cat "${'$'}NXPC/dxvk/x86/${'$'}NXDLL.dll" > "${'$'}{WINEPREFIX:-/wineprefix}/drive_c/windows/syswow64/${'$'}NXDLL.dll" 2>/dev/null \
-       && [ -s "${'$'}{WINEPREFIX:-/wineprefix}/drive_c/windows/syswow64/${'$'}NXDLL.dll" ]; then
-      nx_reg 'HKCU\Software\Wine\DllOverrides' "${'$'}NXDLL" REG_SZ native,builtin "${'$'}{3:-}" "${'$'}{1:-}"
-      NXDXVK=${'$'}((NXDXVK+1))
-    fi
-  fi
-done
-[ "${'$'}NXDXVK" -gt 0 ] && echo "[nxprobe] features| DXVK: ${'$'}NXDXVK DLL(s) installed from D:/NexusPC/dxvk into the prefix with native overrides"
-
-# ---- 7. startup.bat hook (runs after the desktop is up) ---------------------
+# ---- 12. startup.bat hook [WINLATOR autorun / general] ----------------------
 if [ "${'$'}nx_startup_off" != "1" ]; then
   if [ -f "${'$'}NXPC/nx-startup.bat" ]; then
     NXF_STARTUP='D:\NexusPC\nx-startup.bat'
@@ -470,9 +605,9 @@ if [ "${'$'}nx_startup_off" != "1" ]; then
     NXF_STARTUP_SRC=roms-dir
   fi
 fi
-[ -n "${'$'}NXF_STARTUP" ] && echo "[nxprobe] features| startup hook armed: ${'$'}NXF_STARTUP (${'$'}NXF_STARTUP_SRC) — runs after the desktop comes up"
+[ -n "${'$'}NXF_STARTUP" ] && echo "[nxprobe] super| startup hook armed: ${'$'}NXF_STARTUP (${'$'}NXF_STARTUP_SRC)"
 
-echo "[nxprobe] features| winlator-parity feature script done (preset=${'$'}{nx_preset:-default} env=${'$'}{NXF_INI:+loaded} mygames=${'$'}{nx_mygames:-on} dxvk=${'$'}NXDXVK startup=${'$'}{NXF_STARTUP:+armed})"
+echo "[nxprobe] super| done (profile=${'$'}{nx_profile:-none} preset=${'$'}{nx_preset:-default} env=${'$'}{NXF_INI:+loaded} dlls=${'$'}NXDLLS mygames=${'$'}{nx_mygames:-on} startup=${'$'}{NXF_STARTUP:+armed} debug=${'$'}{nx_debug:-off})"
 """
     // Round-30/31 rewrite. 095546 proved box64 loads through the guest loader but
     // every BIONIC exec dies under this proot (capture must be builtin-only).
@@ -484,7 +619,7 @@ echo "[nxprobe] features| winlator-parity feature script done (preset=${'$'}{nx_
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 77 (Winlator-parity FEATURE SCRIPT: nx-features.sh sourced before the wine chain — Box64 presets, container env vars, registry graphics knobs, My Games desktop folder, user-supplied DXVK install from D:/NexusPC/dxvk, startup.bat hook; research matrix in docs/PC-EMULATOR-FEATURES.md)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 78 (THE SUPER-EMULATOR feature script: all-emulator fusion — Winlator presets/drive-maps/registry-knobs/shortcuts/DXVK+user-DLLs, Mobox audio-latency/backup-restore/TU_DEBUG, Limbo machine report + SCREEN geometry, Bochs DEBUG, Vectras ISO drive pass-through, Nexus Apps/My Games/startup hook)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
