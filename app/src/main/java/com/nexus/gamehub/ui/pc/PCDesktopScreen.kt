@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -81,6 +83,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -205,6 +208,28 @@ private fun KeyChip(label: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun ProfileSwitchPill(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .width(52.dp)
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (active) Color(0xFF3D6FE0) else Color(0x55101828))
+            .border(1.dp, Color(0x88DDE6F5), RoundedCornerShape(18.dp))
+            .pointerInput(label) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    awaitPointerEvent()
+                    onClick()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
 private fun StickyKeyChip(label: String, active: Boolean, onToggle: () -> Unit) {
     TextButton(
         onClick = onToggle,
@@ -297,6 +322,25 @@ fun PCDesktopScreen(
     var magnify by remember { mutableStateOf(1f) }      // Magnifier: 1x -> 2x -> 3x
     var screenEffect by remember { mutableStateOf(false) } // scanlines overlay
     var fullscreen by remember { mutableStateOf(false) }   // hide overlays + system bars
+    // Round 76: INPUT PROFILES (Winlator-style) — touchpad (desktop work),
+    // gamepad overlay, game-keyboard overlay. The switcher pills sit bottom-left.
+    var inputProfile by remember { mutableStateOf(NxInputProfile.TOUCHPAD) }
+    // Round 76: mobile storage (drive D:) — All-Files-Access grant state.
+    var storageManagerOk by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            storageManagerOk = if (Build.VERSION.SDK_INT >= 30) {
+                runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)
+            } else {
+                runCatching {
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                }.getOrDefault(false)
+            }
+            delay(4000)
+        }
+    }
 
     // ---- panels ----
     var toolbarOpen by remember { mutableStateOf(true) }
@@ -999,7 +1043,7 @@ fun PCDesktopScreen(
                     .padding(top = 44.dp),
             ) {
                 Text(
-                    "Z:\\nexusrom = your games · Install EXE -> Imported · double-click inside Windows",
+                    "Z:\\nexusrom = games · Install EXE -> Imported · Nexus Apps folder on the desktop · D: = phone storage",
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1420,7 +1464,24 @@ fun PCDesktopScreen(
                         Text(
                             "• FILES: Z:\\nexusrom IS this app's games folder (roms/pc). Use " +
                             "Install EXE (toolbar) to copy any installer from your phone into " +
-                            "Z:\\nexusrom\\Imported, then double-click it inside Windows.",
+                            "Z:\\nexusrom\\Imported, then double-click it inside Windows. " +
+                            "D: IS YOUR PHONE STORAGE — after granting All-files-access, the " +
+                            "whole shared storage (Download, DCIM…) opens as drive D: in Windows.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• APPS: the 'Nexus Apps' folder on the Windows desktop has " +
+                            "double-clickable launchers — Notepad, Command Prompt, Task " +
+                            "Manager, Control Panel, Wine Configuration, Registry Editor.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            "• GAME CONTROLS: the pills at the bottom-left switch input " +
+                            "profiles — 🖐 touchpad (desktop work), 🎮 gamepad (L1/L2/R1/R2, " +
+                            "d-pad, analog stick = arrows, Y/X/B/A, L3/R3), ⌨ game keyboard " +
+                            "(1-4, F1-F4, MLB/MRB, R/E/SPACE, CTRL/TAB/ALT/SHIFT/ESC/ENTER). " +
+                            "Buttons HOLD their key while pressed — exactly like a real " +
+                            "gamepad, Winlator-style.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(
@@ -1684,6 +1745,77 @@ fun PCDesktopScreen(
                 },
                 confirmButton = { TextButton(onClick = { showStorage = false }) { Text("Close") } },
             )
+        }
+
+        // ---- ROUND 76: Winlator-style input profiles (gamepad / game-keyboard
+        // overlays + the always-visible switcher pills, bottom-left) ----
+        if (inputProfile != NxInputProfile.TOUCHPAD) {
+            NxGamepadOverlay(
+                profile = inputProfile,
+                onKey = { sym, down -> vncClient?.key(sym, down); if (down) nxTrace("key ${sym.toString(16)} down") },
+                onMouse = { buttons -> sendClick(buttons) },
+                onSwitchProfile = { inputProfile = it },
+            )
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 44.dp),
+            ) {
+                ProfileSwitchPill("🖐", inputProfile == NxInputProfile.TOUCHPAD) { inputProfile = NxInputProfile.TOUCHPAD }
+                ProfileSwitchPill("🎮", inputProfile == NxInputProfile.GAMEPAD) { inputProfile = NxInputProfile.GAMEPAD }
+                ProfileSwitchPill("⌨", inputProfile == NxInputProfile.GAMEKEYS) { inputProfile = NxInputProfile.GAMEKEYS }
+            }
+        }
+
+        // ---- ROUND 76: mobile-storage grant card (drive D: needs All files access) ----
+        if (!storageManagerOk && Build.VERSION.SDK_INT >= 30) {
+            Surface(
+                shape = ChipShape,
+                color = PanelColor,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 92.dp)
+                    .width(210.dp),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(10.dp),
+                ) {
+                    Text(
+                        "Phone storage → drive D:",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Grant All-files-access so Windows can open your phone's storage as D:.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                        Uri.parse("package:com.nexus.gamehub"),
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }.onFailure {
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) { Text("Grant", style = MaterialTheme.typography.labelSmall) }
+                }
+            }
         }
 
         // ---- always-visible build tag (round 72): survives fullscreen and crops —

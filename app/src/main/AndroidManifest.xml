@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Round 76: phone storage as wine drive D:. The proot bind exposes
+         /storage/emulated/0 inside the guest; reading real files on Android 11+
+         requires All-Files-Access (the desktop screen shows the grant card).
+         Winlator uses the same mechanism. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- Launchable app discovery without QUERY_ALL_PACKAGES -->
     <queries>

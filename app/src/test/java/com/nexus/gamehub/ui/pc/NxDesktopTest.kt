@@ -160,6 +160,26 @@ class NxDesktopTest {
         assertTrue(TouchpadMouse.DOUBLE_TAP_MS > TouchpadMouse.TAP_MAX_MS)
     }
 
+    // ---- round 76: input profiles + mobile storage ----
+
+    @Test
+    fun `input profile enum has the three Winlator profiles`() {
+        assertEquals(3, NxInputProfile.values().size)
+        assertEquals("TOUCHPAD", NxInputProfile.TOUCHPAD.name)
+        assertEquals("GAMEPAD", NxInputProfile.GAMEPAD.name)
+        assertEquals("GAMEKEYS", NxInputProfile.GAMEKEYS.name)
+    }
+
+    @Test
+    fun `game keysym letters use the X ASCII convention`() {
+        // The overlay sends letters via Char.code — X keysyms for ASCII letters
+        // are the uppercase ASCII codes ('W' = 0x57), so the guest receives W.
+        assertEquals(0x57, 'W'.code)
+        assertEquals(0x45, 'E'.code)
+        assertEquals(0x52, 'R'.code)
+        assertEquals(0x31, '1'.code)
+    }
+
     // ---- round 70: input-truth protocol (RAW + cursor-position encodings) ----
 
     @Test

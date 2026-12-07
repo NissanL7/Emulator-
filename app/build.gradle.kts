@@ -18,8 +18,8 @@ android {
         // the classic exec rights — the same proven approach Termux, Mobox and Winlator
         // use for their PC-translation stacks. compileSdk stays 34 (Compose requires it).
         targetSdk = 28
-        versionCode = 9
-        versionName = "0.1.8-desktop"
+        versionCode = 10
+        versionName = "0.1.9-desktop"
     }
 
     buildTypes {

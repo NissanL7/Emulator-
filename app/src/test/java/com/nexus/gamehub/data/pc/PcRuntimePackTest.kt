@@ -738,10 +738,17 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 73"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 76"))
         // Round 73: Xvnc runs with full protocol logging — .xvnc.log carries the
         // server-side SetEncodings/PointerEvent truth for input diagnosis.
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-Log \"*:stderr:100\""))
+        // Round 76: MOBILE STORAGE as wine drive D: (bind + dosdevices symlink)
+        // and the Nexus Apps .bat launchers seeded onto the Windows desktop.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("/sdcard-mobile"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("dosdevices/d:"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Nexus Apps"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Notepad.bat"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("@start \"\" winecfg"))
         // Round 71: the app menu can launch programs INSIDE the running desktop
         // (Task Manager / Active Windows) via the .nxrun command file that the
         // stay-open loop polls every tick.

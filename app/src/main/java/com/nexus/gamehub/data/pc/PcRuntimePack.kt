@@ -292,7 +292,7 @@ object PcRuntimePack {
     // head/tail cannot exec here), reports CHAIN-EXIT rc or CHAIN-STILL-RUNNING
     // (120s cap = headless-launch success), and enables BOX64_LOG + WINEDEBUG for
     // the chain so the stall point names itself.
-    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 73 (LOCAL CURSOR: the client requests RichCursor -239 + cursor-position 0x574d5666 — Xvnc stops painting the arrow into the framebuffer and the app draws it at the REAL reported position; Xvnc -Log *:stderr:100 so .xvnc.log shows the full server-side protocol truth)"
+    const val PROBE_SCRIPT: String = """echo "[nxprobe] probe-build: round 76 (Winlator input profiles: gamepad + game-keyboard overlays; mobile storage as wine drive D: via the /sdcard-mobile bind + dosdevices symlink; 'Nexus Apps' folder with .bat launchers seeded on the Windows desktop)"
 echo "[nxprobe] === guest-shell bisect (rootfs shell under proot) ==="
 echo "[nxprobe] shell=$0 pwd=$(pwd 2>&1)"
 echo "[nxprobe] env: HOME=${'$'}HOME WINEPREFIX=${'$'}WINEPREFIX TMPDIR=${'$'}TMPDIR PROOT_TMP_DIR=${'$'}PROOT_TMP_DIR PROOT_NO_SECCOMP=${'$'}PROOT_NO_SECCOMP PATH=${'$'}PATH"
@@ -548,6 +548,27 @@ if [ -n "${'$'}3" ]; then
     fi
   done
   if [ "${'$'}NXDESKTOP" = 1 ]; then
+    # ROUND-76: (a) MOBILE STORAGE as drive D: — the launch plan binds the phone's
+    # shared storage at /sdcard-mobile; symlink the wineprefix dosdevices "d:" to
+    # it so explorer/My Computer shows D: = your phone (Winlator mounts /sdcard
+    # the same way). (b) A "Nexus Apps" folder ON THE WINDOWS DESKTOP with
+    # double-clickable .bat launchers for the useful apps wine ships — the
+    # wine shell is bare, so the apps layer lives on the desktop like Winlator's.
+    if [ -d /sdcard-mobile ]; then
+      mkdir -p "${'$'}WINEPREFIX/dosdevices" 2>/dev/null
+      ln -sfn /sdcard-mobile "${'$'}WINEPREFIX/dosdevices/d:" 2>/dev/null
+      echo "[nxprobe] desktop| mobile storage bound: drive D: = /sdcard-mobile (your phone; grant All-files-access in the app for real files)"
+    fi
+    NXAPPS="${'$'}WINEPREFIX/drive_c/users/root/Desktop/Nexus Apps"
+    mkdir -p "${'$'}NXAPPS" 2>/dev/null
+    printf '@start "" notepad\r\n' > "${'$'}NXAPPS/Notepad.bat" 2>/dev/null
+    printf '@start "" cmd\r\n' > "${'$'}NXAPPS/Command Prompt.bat" 2>/dev/null
+    printf '@start "" taskmgr\r\n' > "${'$'}NXAPPS/Task Manager.bat" 2>/dev/null
+    printf '@start "" control\r\n' > "${'$'}NXAPPS/Control Panel.bat" 2>/dev/null
+    printf '@start "" winecfg\r\n' > "${'$'}NXAPPS/Wine Configuration.bat" 2>/dev/null
+    printf '@start "" regedit\r\n' > "${'$'}NXAPPS/Registry Editor.bat" 2>/dev/null
+    printf 'Your phone storage opens as drive D: (Download, DCIM, ...).\r\nInstallers live in Z:\\nexusrom\\Imported.\r\nDouble-click the .bat files to run the built-in apps.\r\n' > "${'$'}NXAPPS/READ ME.txt" 2>/dev/null
+    echo "[nxprobe] desktop| 'Nexus Apps' folder seeded on the Windows desktop (Notepad, Command Prompt, Task Manager, Control Panel, Wine Configuration, Registry Editor) + D: = phone storage"
     # Round 66/68 WINDOWS DESKTOP MODE (user request: "full proper windows desktop like
     # Winlator"): the chain runs the Windows DESKTOP SHELL instead of the exe
     # directly — explorer /desktop keeps the desktop + file explorer open as long
@@ -1203,6 +1224,16 @@ exec "${'$'}1" "${'$'}2"
                 if (File("/system/bin").isDirectory) {
                     cmd.add("-b")
                     cmd.add("/system")
+                }
+                // ROUND-76: MOBILE STORAGE as a wine drive. Bind the phone's shared
+                // storage into the guest at /sdcard-mobile; the probe symlinks the
+                // prefix's dosdevices "d:" to it, so Windows sees D: = your phone
+                // (Winlator mounts /sdcard the same way). Reading real files needs
+                // All-Files-Access (the desktop screen shows the grant card) — the
+                // bind itself is harmless either way.
+                if (File("/storage/emulated/0").isDirectory) {
+                    cmd.add("-b")
+                    cmd.add("/storage/emulated/0:/sdcard-mobile")
                 }
                 // ROUND-38: wineserver's runtime dir. The Mobox wine build does
                 // mkdir <compiled-in prefix>/tmp/.wine-<uid> for its socket dir and
