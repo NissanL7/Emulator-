@@ -464,6 +464,7 @@ internal fun zPathOf(hostFile: File, romsPc: File): String {
     return "Z:\\nexusrom\\" + rel.replace('/', '\\')
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NxFeaturesDialog(
     initial: NxFeaturesIni.Settings,
