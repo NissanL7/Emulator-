@@ -738,7 +738,7 @@ class PcRuntimePackTest {
         // wait-time section, losing the Xvnc log), and (e) scope job scans to PIDs
         // so a surviving Xvnc cannot hide a chain exit. Keeps the r56 90s socket
         // window + progress lines.
-        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 76"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("probe-build: round 77"))
         // Round 73: Xvnc runs with full protocol logging — .xvnc.log carries the
         // server-side SetEncodings/PointerEvent truth for input diagnosis.
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("-Log \"*:stderr:100\""))
@@ -749,6 +749,30 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Nexus Apps"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("Notepad.bat"))
         assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("@start \"\" winecfg"))
+        // Round 77: the probe SOURCES the winlator-parity feature script before the
+        // wine chain and runs the armed startup .bat after the desktop chain.
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("nx-features.sh"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains(". /nexusrom/nx-features.sh"))
+        assertTrue(PcRuntimePack.PROBE_SCRIPT.contains("NXF_STARTUP"))
+    }
+
+    @Test
+    fun `feature script carries the winlator-parity feature pack`() {
+        // Round 77 (research: docs/PC-EMULATOR-FEATURES.md) — the script implements
+        // the Winlator features that are host-side feasible on our pack.
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-winlator-parity"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("BOX64_PRESET"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("ENV_"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("My Games"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("NexusPC/dxvk"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("DllOverrides"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("VideoMemorySize"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("LogPixels"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-startup.bat"))
+        // everything defaults off — no ini means stock behaviour
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("config=\${'$'}{NXF_INI:-none"))
+        // the launcher writes the script next to the probe
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT_NAME == "nx-features.sh")
         // Round 71: the app menu can launch programs INSIDE the running desktop
         // (Task Manager / Active Windows) via the .nxrun command file that the
         // stay-open loop polls every tick.

@@ -78,6 +78,12 @@ class PcSessionLauncher(private val context: Context) {
                 f.writeText(PcRuntimePack.PROBE_SCRIPT)
                 f.setExecutable(true, false)
                 probeGuest = "/nexusrom/${PcRuntimePack.PROBE_SCRIPT_NAME}"
+                // Round 77: the Winlator-parity feature pack script travels with the
+                // probe — the probe SOURCES it inside the session before the wine
+                // chain starts (same shell, same positional args, exports reach box64).
+                val fs = File(exeDir, PcRuntimePack.FEATURE_SCRIPT_NAME)
+                fs.writeText(PcRuntimePack.FEATURE_SCRIPT)
+                fs.setExecutable(true, false)
             }
         }
         return PcRuntimePack.buildLaunchPlan(
