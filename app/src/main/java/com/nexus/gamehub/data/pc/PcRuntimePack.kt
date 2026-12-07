@@ -289,6 +289,7 @@ object PcRuntimePack {
     // features; canonical copy scripts/pc/nx-superemulator.sh, research matrix
     // docs/PC-EMULATOR-FEATURES.md. Written next to the probe as nx-features.sh
     // and SOURCED by the probe before the wine chain starts.
+    const val FEATURE_SCRIPT_NAME: String = "nx-features.sh"
     const val FEATURE_SCRIPT: String = """#!/system/bin/sh
 # ============================================================================
 # nx-superemulator.sh — THE NEXUS SUPER-EMULATOR feature pack (round 78)
