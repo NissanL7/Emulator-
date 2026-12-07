@@ -770,7 +770,7 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("LogPixels"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-startup.bat"))
         // everything defaults off — no ini means stock behaviour
-        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("config=\${'$'}{NXF_INI:-none"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("config=${'$'}{NXF_INI:-none"))
         // the launcher writes the script next to the probe
         assertTrue(PcRuntimePack.FEATURE_SCRIPT_NAME == "nx-features.sh")
         // Round 71: the app menu can launch programs INSIDE the running desktop
