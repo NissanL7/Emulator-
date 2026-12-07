@@ -785,7 +785,7 @@ if [ -n "${'$'}3" ]; then
     echo "[nxprobe] desktop| WINDOWS DESKTOP MODE: chain = explorer /desktop=default,1024x576 Z:\\nexusrom (the exe arg is not auto-run — browse Z:\\nexusrom in the explorer window and double-click it, Winlator-style)"
     echo "[nxprobe] desktop| confirm it is alive: the console chain log must show 'Detected running wine with \"explorer.exe\"' + explorer.exe module loads; the desktop paints black first, the taskbar + explorer window appear within ~1 min"
     "${'$'}3" "${'$'}1" explorer /desktop=default,1024x576 "Z:\\nexusrom" >/nexusrom/.nxchain.out 2>&1 &
-    # ROUND-77 startup hook: the feature script armed $NXF_STARTUP (D:/NexusPC/
+    # ROUND-77 startup hook: the feature script armed ${'$'}NXF_STARTUP (D:/NexusPC/
     # nx-startup.bat or Z:/nexusrom/nx-startup.bat) — run it inside this session
     # right after the desktop chain, Winlator startup-script style.
     if [ -n "${'$'}NXF_STARTUP" ]; then
