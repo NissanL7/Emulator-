@@ -91,6 +91,7 @@ if [ -f "$NXPC/features.ini" ]; then
 elif [ -f "$NXROM/nx-features.ini" ]; then
   NXF_INI=$NXROM/nx-features.ini
 fi
+echo "[nxprobe] super| config=${NXF_INI:-none (defaults)}"
 if [ -n "$NXF_INI" ]; then
   while IFS= read -r NXPL || [ -n "$NXPL" ]; do
     case "$NXPL" in PROFILE=*) nx_profile="${NXPL#PROFILE=}";; esac

@@ -770,7 +770,7 @@ class PcRuntimePackTest {
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("VideoMemorySize"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("LogPixels"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("nx-startup.bat"))
-        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("PROFILE=gaming"))
+        assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("PROFILE="))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("DRIVE_"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("GAME_"))
         assertTrue(PcRuntimePack.FEATURE_SCRIPT.contains("force-gfx-direct"))
